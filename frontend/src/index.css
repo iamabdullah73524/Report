@@ -1,16 +1,35 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root {
+  --navy-dark: #0f2537;
+  --navy-primary: #16324f;
+  --blue-primary: #1d4ed8;
+  --blue-hover: #1e40af;
+  --bg-light: #f4f7fb;
+  --surface-white: #ffffff;
+  --text-dark: #1e293b;
+  --text-muted: #64748b;
+  --border-color: #dbe3ee;
+  --danger-bg: #fef2f2;
+  --danger-text: #b91c1c;
+  --success-bg: #f0fdf4;
+  --success-text: #15803d;
 }
 
-html,
-body,
-#root {
-  width: 100%;
-  min-height: 100%;
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
 body {
-  font-family: Arial, sans-serif;
+  font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--bg-light);
+  color: var(--text-dark);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
 }
