@@ -3,6 +3,7 @@ const cors = require("cors");
 require("dotenv").config();
 
 const connectDB = require("./config/db");
+const authRoutes = require("./routes/authRoutes");
 
 const app = express();
 
@@ -11,11 +12,14 @@ connectDB();
 app.use(cors());
 app.use(express.json());
 
+// Routes
+app.use("/api/auth", authRoutes);
+
 // Test API
 app.get("/api/test", (req, res) => {
   res.json({
     success: true,
-    message: "Backend connected successfully!"
+    message: "Backend connected successfully!",
   });
 });
 

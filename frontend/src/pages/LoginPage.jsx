@@ -1,6 +1,9 @@
 import { useState } from "react";
 import "./LoginPage.css";
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 const ROLES = [
   { value: "admin", label: "Admin / RAC" },
   { value: "supervisor", label: "Supervisor" },
@@ -17,7 +20,7 @@ function LoginPage() {
   const [statusMessage, setStatusMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
     setStatusMessage("");
@@ -29,13 +32,39 @@ function LoginPage() {
 
     setSubmitting(true);
 
-    // Backend /api/auth/login endpoint will be connected in Phase 4
-    setTimeout(() => {
-      setSubmitting(false);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          role,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        setErrorMessage(data.message || "Login failed. Please check your details.");
+        return;
+      }
+
+      localStorage.setItem("report_token", data.token);
+      localStorage.setItem("report_user", JSON.stringify(data.user));
+
       setStatusMessage(
-        `Form validated for role "${role}". Backend login API will be connected in Phase 4.`,
+        `Welcome, ${data.user.name} (${data.user.role}). Authenticated successfully.`
       );
-    }, 400);
+    } catch {
+      setErrorMessage(
+        "Unable to reach the server. Please ensure the backend is running on port 5000."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -56,9 +85,7 @@ function LoginPage() {
           <ul className="brand-highlights">
             <li>• Semester-wise progress tracking &amp; document records</li>
             <li>• Supervisor review, remarks, approvals &amp; resubmissions</li>
-            <li>
-              • Role-based access for Admin/RAC, Supervisors, RAC &amp; Scholars
-            </li>
+            <li>• Role-based access for Admin/RAC, Supervisors, RAC &amp; Scholars</li>
           </ul>
         </div>
 
@@ -151,8 +178,7 @@ function LoginPage() {
           </form>
 
           <p className="login-helper-text">
-            Need an account or password reset? Contact the RAC / Department
-            Admin.
+            Need an account or password reset? Contact the RAC / Department Admin.
           </p>
         </div>
       </section>
