@@ -142,4 +142,20 @@ const loginUser = async (req, res) => {
   }
 };
 
-module.exports = { registerUser, loginUser };
+// @desc    Get currently logged-in user profile
+// @route   GET /api/auth/me
+// @access  Private (JWT protected)
+const getMe = async (req, res) => {
+  return res.status(200).json({
+    success: true,
+    user: {
+      id: req.user._id,
+      name: req.user.name,
+      email: req.user.email,
+      role: req.user.role,
+      department: req.user.department,
+    },
+  });
+};
+
+module.exports = { registerUser, loginUser, getMe };
