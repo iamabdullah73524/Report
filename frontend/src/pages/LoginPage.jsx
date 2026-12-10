@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { getDashboardPathForRole } from "../components/ProtectedRoute";
 import "./LoginPage.css";
 
 const API_BASE_URL =
@@ -12,6 +14,7 @@ const ROLES = [
 ];
 
 function LoginPage() {
+  const navigate = useNavigate();
   const [role, setRole] = useState("scholar");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,8 +59,11 @@ function LoginPage() {
       localStorage.setItem("report_user", JSON.stringify(data.user));
 
       setStatusMessage(
-        `Welcome, ${data.user.name} (${data.user.role}). Authenticated successfully.`
+        `Welcome, ${data.user.name} (${data.user.role}). Redirecting...`
       );
+
+      const targetPath = getDashboardPathForRole(data.user.role);
+      navigate(targetPath, { replace: true });
     } catch {
       setErrorMessage(
         "Unable to reach the server. Please ensure the backend is running on port 5000."
