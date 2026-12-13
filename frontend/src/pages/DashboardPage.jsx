@@ -11,6 +11,13 @@ const ROLE_LABELS = {
   scholar: "Scholar",
 };
 
+const SCHOLAR_STATUS_LABELS = {
+  active: "Active",
+  submitted: "Thesis Submitted",
+  awarded: "PhD Awarded",
+  on_leave: "On Leave",
+};
+
 const ROLE_CONFIG = {
   admin: {
     badge: "Admin / RAC",
@@ -137,6 +144,33 @@ function DashboardPage({ role }) {
     password: "",
   });
 
+  // Day 4: Scholar Enrollment & Committee Mapping state
+  const [scholars, setScholars] = useState([]);
+  const [scholarsLoading, setScholarsLoading] = useState(false);
+  const [myScholarProfile, setMyScholarProfile] = useState(null);
+  const [myProfileLoading, setMyProfileLoading] = useState(false);
+  const [mappingFeedback, setMappingFeedback] = useState(null);
+  const [enrollingScholar, setEnrollingScholar] = useState(false);
+  const [enrollForm, setEnrollForm] = useState({
+    scholarUserId: "",
+    enrollmentNo: "",
+    researchTitle: "",
+    currentSemester: "1",
+    supervisorId: "",
+    racMemberIds: [],
+  });
+
+  const [editingScholar, setEditingScholar] = useState(null);
+  const [savingScholarEdit, setSavingScholarEdit] = useState(false);
+  const [editScholarForm, setEditScholarForm] = useState({
+    enrollmentNo: "",
+    researchTitle: "",
+    currentSemester: "1",
+    status: "active",
+    supervisorId: "",
+    racMemberIds: [],
+  });
+
   const handleUnauthorized = useCallback(() => {
     localStorage.removeItem("report_token");
     localStorage.removeItem("report_user");
@@ -184,6 +218,63 @@ function DashboardPage({ role }) {
     }
   }, [roleFilter, searchQuery, handleUnauthorized]);
 
+  const fetchScholars = useCallback(async () => {
+    const token = localStorage.getItem("report_token");
+    if (!token) return;
+
+    setScholarsLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/scholars`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setScholars(data.scholars || []);
+      }
+    } catch {
+      if (role === "admin") {
+        setMappingFeedback({
+          type: "error",
+          text: "Network error while loading scholar enrollments",
+        });
+      }
+    } finally {
+      setScholarsLoading(false);
+    }
+  }, [role, handleUnauthorized]);
+
+  const fetchMyScholarProfile = useCallback(async () => {
+    const token = localStorage.getItem("report_token");
+    if (!token) return;
+
+    setMyProfileLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/scholars/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setMyScholarProfile(data.profile || null);
+      }
+    } catch {
+      setMyScholarProfile(null);
+    } finally {
+      setMyProfileLoading(false);
+    }
+  }, [handleUnauthorized]);
+
   useEffect(() => {
     const token = localStorage.getItem("report_token");
     if (!token) {
@@ -220,8 +311,13 @@ function DashboardPage({ role }) {
   useEffect(() => {
     if (role === "admin") {
       fetchUsers();
+      fetchScholars();
+    } else if (role === "supervisor" || role === "rac_member") {
+      fetchScholars();
+    } else if (role === "scholar") {
+      fetchMyScholarProfile();
     }
-  }, [role, fetchUsers]);
+  }, [role, fetchUsers, fetchScholars, fetchMyScholarProfile]);
 
   const handleLogout = () => {
     localStorage.removeItem("report_token");
@@ -563,36 +659,240 @@ function DashboardPage({ role }) {
     }
   };
 
+  // Day 4 Handlers: Scholar Enrollment & Committee Mapping
+  const toggleRacSelection = (setter, memberId) => {
+    setter((prev) => {
+      const exists = prev.racMemberIds.includes(memberId);
+      return {
+        ...prev,
+        racMemberIds: exists
+          ? prev.racMemberIds.filter((id) => id !== memberId)
+          : [...prev.racMemberIds, memberId],
+      };
+    });
+  };
+
+  const handleEnrollScholar = async (e) => {
+    e.preventDefault();
+    setMappingFeedback(null);
+
+    const token = localStorage.getItem("report_token");
+    if (!token) return handleUnauthorized();
+
+    setEnrollingScholar(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/scholars`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          scholarUserId: enrollForm.scholarUserId,
+          enrollmentNo: enrollForm.enrollmentNo.trim(),
+          researchTitle: enrollForm.researchTitle.trim(),
+          currentSemester: Number(enrollForm.currentSemester) || 1,
+          supervisorId: enrollForm.supervisorId,
+          racMemberIds: enrollForm.racMemberIds,
+        }),
+      });
+
+      if (res.status === 401) return handleUnauthorized();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setMappingFeedback({
+          type: "error",
+          text: data.message || "Failed to enroll scholar.",
+        });
+        return;
+      }
+
+      setEnrollForm({
+        scholarUserId: "",
+        enrollmentNo: "",
+        researchTitle: "",
+        currentSemester: "1",
+        supervisorId: "",
+        racMemberIds: [],
+      });
+      setMappingFeedback({
+        type: "success",
+        text: data.message || "Scholar enrolled and committee mapped successfully.",
+      });
+      fetchScholars();
+    } catch {
+      setMappingFeedback({
+        type: "error",
+        text: "Network error while enrolling scholar.",
+      });
+    } finally {
+      setEnrollingScholar(false);
+    }
+  };
+
+  const handleStartEditScholar = (record) => {
+    setMappingFeedback(null);
+    setEditingScholar(record);
+    setEditScholarForm({
+      enrollmentNo: record.enrollmentNo || "",
+      researchTitle: record.researchTitle || "",
+      currentSemester: String(record.currentSemester || 1),
+      status: record.status || "active",
+      supervisorId: record.supervisor?.id || "",
+      racMemberIds: (record.racMembers || []).map((m) => m.id),
+    });
+  };
+
+  const handleSaveScholarEdit = async (e) => {
+    e.preventDefault();
+    if (!editingScholar) return;
+    setMappingFeedback(null);
+
+    const token = localStorage.getItem("report_token");
+    if (!token) return handleUnauthorized();
+
+    setSavingScholarEdit(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/scholars/${editingScholar.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          enrollmentNo: editScholarForm.enrollmentNo.trim(),
+          researchTitle: editScholarForm.researchTitle.trim(),
+          currentSemester: Number(editScholarForm.currentSemester) || 1,
+          status: editScholarForm.status,
+          supervisorId: editScholarForm.supervisorId,
+          racMemberIds: editScholarForm.racMemberIds,
+        }),
+      });
+
+      if (res.status === 401) return handleUnauthorized();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setMappingFeedback({
+          type: "error",
+          text: data.message || "Failed to update scholar mapping.",
+        });
+        return;
+      }
+
+      setScholars((prev) =>
+        prev.map((item) => (item.id === editingScholar.id ? data.profile : item))
+      );
+      setEditingScholar(null);
+      setMappingFeedback({
+        type: "success",
+        text: data.message || "Scholar mapping updated successfully.",
+      });
+    } catch {
+      setMappingFeedback({
+        type: "error",
+        text: "Network error while updating scholar mapping.",
+      });
+    } finally {
+      setSavingScholarEdit(false);
+    }
+  };
+
   const config = ROLE_CONFIG[role] || ROLE_CONFIG.scholar;
 
-  const computedStats =
-    role === "admin" && users.length > 0
-      ? [
-          {
-            label: "Active Scholars",
-            value: String(
-              users.filter((u) => u.role === "scholar" && u.isActive).length
-            ),
-            sub: `${users.filter((u) => u.role === "scholar").length} total scholars`,
-          },
-          {
-            label: "Supervisors & RAC",
-            value: String(
-              users.filter(
-                (u) =>
-                  (u.role === "supervisor" || u.role === "rac_member") &&
-                  u.isActive
-              ).length
-            ),
-            sub: "Faculty panel members",
-          },
-          {
-            label: "Total Accounts",
-            value: String(users.length),
-            sub: `${users.filter((u) => u.isActive).length} active accounts`,
-          },
-        ]
-      : config.stats;
+  const enrolledScholarUserIds = new Set(
+    scholars.map((s) => s.scholar?.id).filter(Boolean)
+  );
+  const availableScholarAccounts = users.filter(
+    (u) => u.role === "scholar" && u.isActive && !enrolledScholarUserIds.has(u.id)
+  );
+  const supervisorAccounts = users.filter(
+    (u) => u.role === "supervisor" && u.isActive
+  );
+  const racMemberAccounts = users.filter(
+    (u) => u.role === "rac_member" && u.isActive
+  );
+
+  const computedStats = (() => {
+    if (role === "admin") {
+      return [
+        {
+          label: "Enrolled Scholars",
+          value: String(scholars.length),
+          sub: `${
+            users.filter((u) => u.role === "scholar" && u.isActive).length
+          } scholar accounts`,
+        },
+        {
+          label: "Supervisors & RAC",
+          value: String(
+            users.filter(
+              (u) =>
+                (u.role === "supervisor" || u.role === "rac_member") &&
+                u.isActive
+            ).length
+          ),
+          sub: "Active faculty panel members",
+        },
+        {
+          label: "Total Accounts",
+          value: String(users.length),
+          sub: `${users.filter((u) => u.isActive).length} active accounts`,
+        },
+      ];
+    }
+
+    if (role === "supervisor") {
+      return [
+        {
+          label: "Assigned Scholars",
+          value: String(scholars.length),
+          sub: "Under your supervision",
+        },
+        { label: "Reports to Review", value: "0", sub: "Awaiting feedback" },
+        { label: "Approved Semesters", value: "0", sub: "Forwarded to RAC" },
+      ];
+    }
+
+    if (role === "rac_member") {
+      return [
+        {
+          label: "Assigned Panels",
+          value: String(scholars.length),
+          sub: "Active RAC committees",
+        },
+        { label: "Pending Evaluations", value: "0", sub: "Ready for grading" },
+        { label: "Completed Meetings", value: "0", sub: "Signed evaluations" },
+      ];
+    }
+
+    if (role === "scholar") {
+      return [
+        {
+          label: "Current Semester",
+          value: myScholarProfile
+            ? `Sem ${myScholarProfile.currentSemester}`
+            : "Unassigned",
+          sub: myScholarProfile
+            ? myScholarProfile.enrollmentNo
+            : "Awaiting enrollment",
+        },
+        { label: "Submitted Reports", value: "0", sub: "Draft & submitted" },
+        {
+          label: "RAC Status",
+          value: myScholarProfile
+            ? SCHOLAR_STATUS_LABELS[myScholarProfile.status] || "Active"
+            : "Pending",
+          sub: myScholarProfile?.supervisor
+            ? `Supervisor: ${myScholarProfile.supervisor.name}`
+            : "Committee not mapped yet",
+        },
+      ];
+    }
+
+    return config.stats;
+  })();
 
   return (
     <div className="dashboard-shell">
@@ -635,6 +935,571 @@ function DashboardPage({ role }) {
             </div>
           ))}
         </section>
+
+        {role === "scholar" && (
+          <section className="panel-card scholar-profile-section">
+            <div className="panel-header-row">
+              <div>
+                <h3>My Research & RAC Committee</h3>
+                <p className="panel-subtitle">
+                  Your official PhD enrollment details, assigned Supervisor, and RAC committee members.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary-sm"
+                onClick={fetchMyScholarProfile}
+                disabled={myProfileLoading}
+              >
+                {myProfileLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+
+            {myProfileLoading ? (
+              <p className="panel-subtitle">Loading your academic record...</p>
+            ) : !myScholarProfile ? (
+              <div className="empty-state-box">
+                Your academic enrollment and RAC committee have not been mapped yet. Please contact the RAC / Department Admin.
+              </div>
+            ) : (
+              <div className="scholar-overview-grid">
+                <div className="overview-item">
+                  <span className="overview-label">Enrollment Number</span>
+                  <span className="overview-value">
+                    {myScholarProfile.enrollmentNo}
+                  </span>
+                </div>
+                <div className="overview-item">
+                  <span className="overview-label">Current Semester</span>
+                  <span className="overview-value">
+                    Semester {myScholarProfile.currentSemester}
+                  </span>
+                </div>
+                <div className="overview-item">
+                  <span className="overview-label">Academic Status</span>
+                  <span className="overview-value">
+                    {SCHOLAR_STATUS_LABELS[myScholarProfile.status] ||
+                      myScholarProfile.status}
+                  </span>
+                </div>
+                <div className="overview-item overview-span-full">
+                  <span className="overview-label">Research Topic / Title</span>
+                  <span className="overview-value">
+                    {myScholarProfile.researchTitle}
+                  </span>
+                </div>
+                <div className="overview-item">
+                  <span className="overview-label">Assigned Supervisor</span>
+                  <span className="overview-value">
+                    {myScholarProfile.supervisor?.name || "—"}
+                  </span>
+                  <span className="overview-sub">
+                    {myScholarProfile.supervisor?.email}
+                    {myScholarProfile.supervisor?.department
+                      ? ` • ${myScholarProfile.supervisor.department}`
+                      : ""}
+                  </span>
+                </div>
+                <div className="overview-item">
+                  <span className="overview-label">RAC Committee Members</span>
+                  {myScholarProfile.racMembers?.length > 0 ? (
+                    <div className="rac-chip-list">
+                      {myScholarProfile.racMembers.map((member) => (
+                        <span key={member.id} className="rac-chip">
+                          {member.name} ({member.email})
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="overview-sub">No RAC members assigned yet</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {(role === "supervisor" || role === "rac_member") && (
+          <section className="panel-card assigned-scholars-section">
+            <div className="panel-header-row">
+              <div>
+                <h3>
+                  {role === "supervisor"
+                    ? "My Assigned PhD Scholars"
+                    : "My RAC Committee Scholars"}
+                </h3>
+                <p className="panel-subtitle">
+                  {role === "supervisor"
+                    ? "PhD scholars currently assigned under your research supervision."
+                    : "PhD scholars for whom you serve as a Research Advisory Committee (RAC) member."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary-sm"
+                onClick={fetchScholars}
+                disabled={scholarsLoading}
+              >
+                {scholarsLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+
+            <div className="users-table-wrap">
+              <table className="users-table">
+                <thead>
+                  <tr>
+                    <th>Enrollment No</th>
+                    <th>Scholar</th>
+                    <th>Research Title</th>
+                    <th>Semester</th>
+                    <th>Supervisor</th>
+                    <th>RAC Panel</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scholarsLoading ? (
+                    <tr>
+                      <td colSpan="6" className="table-empty-cell">
+                        Loading assigned scholars...
+                      </td>
+                    </tr>
+                  ) : scholars.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="table-empty-cell">
+                        No PhD scholars assigned to you yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    scholars.map((item) => (
+                      <tr key={item.id}>
+                        <td className="user-name-cell">{item.enrollmentNo}</td>
+                        <td>
+                          <div className="user-name-cell">
+                            {item.scholar?.name || "—"}
+                          </div>
+                          <div className="cell-subtext">
+                            {item.scholar?.email}
+                          </div>
+                        </td>
+                        <td>{item.researchTitle}</td>
+                        <td>
+                          <span className="role-tag">
+                            Sem {item.currentSemester}
+                          </span>
+                        </td>
+                        <td>{item.supervisor?.name || "—"}</td>
+                        <td>
+                          {item.racMembers?.length > 0
+                            ? item.racMembers.map((m) => m.name).join(", ")
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {role === "admin" && (
+          <section className="panel-card mapping-section">
+            <div className="panel-header-row">
+              <div>
+                <h3>Scholar Enrollment & RAC Committee Mapping</h3>
+                <p className="panel-subtitle">
+                  Enroll PhD scholars with their research topic and assign a Supervisor and RAC committee members.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary-sm"
+                onClick={fetchScholars}
+                disabled={scholarsLoading}
+              >
+                {scholarsLoading ? "Refreshing..." : "Refresh Roster"}
+              </button>
+            </div>
+
+            {mappingFeedback && (
+              <div className={`feedback-banner ${mappingFeedback.type}`}>
+                {mappingFeedback.text}
+              </div>
+            )}
+
+            <form className="enroll-scholar-form" onSubmit={handleEnrollScholar}>
+              <div className="enroll-grid">
+                <div className="form-field">
+                  <label htmlFor="enroll-scholar-select">Scholar Account</label>
+                  <select
+                    id="enroll-scholar-select"
+                    value={enrollForm.scholarUserId}
+                    onChange={(e) =>
+                      setEnrollForm((prev) => ({
+                        ...prev,
+                        scholarUserId: e.target.value,
+                      }))
+                    }
+                    required
+                  >
+                    <option value="">-- Select Unenrolled Scholar --</option>
+                    {availableScholarAccounts.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="enroll-no">Enrollment / Roll No</label>
+                  <input
+                    id="enroll-no"
+                    type="text"
+                    placeholder="e.g. PHD-CS-2026-001"
+                    value={enrollForm.enrollmentNo}
+                    onChange={(e) =>
+                      setEnrollForm((prev) => ({
+                        ...prev,
+                        enrollmentNo: e.target.value,
+                      }))
+                    }
+                    required
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="enroll-semester">Current Semester</label>
+                  <select
+                    id="enroll-semester"
+                    value={enrollForm.currentSemester}
+                    onChange={(e) =>
+                      setEnrollForm((prev) => ({
+                        ...prev,
+                        currentSemester: e.target.value,
+                      }))
+                    }
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((sem) => (
+                      <option key={sem} value={sem}>
+                        Semester {sem}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="enroll-supervisor">Assign Supervisor</label>
+                  <select
+                    id="enroll-supervisor"
+                    value={enrollForm.supervisorId}
+                    onChange={(e) =>
+                      setEnrollForm((prev) => ({
+                        ...prev,
+                        supervisorId: e.target.value,
+                      }))
+                    }
+                    required
+                  >
+                    <option value="">-- Select Supervisor --</option>
+                    {supervisorAccounts.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.name} ({sup.department || sup.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field enroll-span-full">
+                  <label htmlFor="enroll-title">PhD Research Title / Topic</label>
+                  <input
+                    id="enroll-title"
+                    type="text"
+                    placeholder="e.g. Privacy-Preserving Federated Learning for Healthcare Systems"
+                    value={enrollForm.researchTitle}
+                    onChange={(e) =>
+                      setEnrollForm((prev) => ({
+                        ...prev,
+                        researchTitle: e.target.value,
+                      }))
+                    }
+                    required
+                  />
+                </div>
+
+                <div className="form-field enroll-span-full">
+                  <label>Assign RAC Committee Members</label>
+                  {racMemberAccounts.length === 0 ? (
+                    <p className="settings-summary-text">
+                      No active RAC Member accounts available. Create RAC Member users below first.
+                    </p>
+                  ) : (
+                    <div className="rac-checkbox-grid">
+                      {racMemberAccounts.map((rac) => {
+                        const checked = enrollForm.racMemberIds.includes(rac.id);
+                        return (
+                          <label
+                            key={rac.id}
+                            className={`rac-checkbox-pill ${
+                              checked ? "selected" : ""
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                toggleRacSelection(setEnrollForm, rac.id)
+                              }
+                            />
+                            <span>
+                              {rac.name}
+                              {rac.department ? ` (${rac.department})` : ""}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="btn-primary-sm"
+                disabled={enrollingScholar}
+              >
+                {enrollingScholar
+                  ? "Enrolling Scholar..."
+                  : "Enroll & Map Committee"}
+              </button>
+            </form>
+
+            {editingScholar && (
+              <form className="edit-user-panel" onSubmit={handleSaveScholarEdit}>
+                <div className="edit-user-header">
+                  <h4>
+                    Edit Mapping: {editingScholar.scholar?.name} (
+                    {editingScholar.enrollmentNo})
+                  </h4>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={() => setEditingScholar(null)}
+                    disabled={savingScholarEdit}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="edit-user-grid">
+                  <div className="form-field">
+                    <label htmlFor="edit-enroll-no">Enrollment No</label>
+                    <input
+                      id="edit-enroll-no"
+                      type="text"
+                      value={editScholarForm.enrollmentNo}
+                      onChange={(e) =>
+                        setEditScholarForm((prev) => ({
+                          ...prev,
+                          enrollmentNo: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="edit-enroll-sem">Semester</label>
+                    <select
+                      id="edit-enroll-sem"
+                      value={editScholarForm.currentSemester}
+                      onChange={(e) =>
+                        setEditScholarForm((prev) => ({
+                          ...prev,
+                          currentSemester: e.target.value,
+                        }))
+                      }
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((sem) => (
+                        <option key={sem} value={sem}>
+                          Semester {sem}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="edit-enroll-status">Status</label>
+                    <select
+                      id="edit-enroll-status"
+                      value={editScholarForm.status}
+                      onChange={(e) =>
+                        setEditScholarForm((prev) => ({
+                          ...prev,
+                          status: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="active">Active</option>
+                      <option value="submitted">Thesis Submitted</option>
+                      <option value="awarded">PhD Awarded</option>
+                      <option value="on_leave">On Leave</option>
+                    </select>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="edit-enroll-sup">Supervisor</label>
+                    <select
+                      id="edit-enroll-sup"
+                      value={editScholarForm.supervisorId}
+                      onChange={(e) =>
+                        setEditScholarForm((prev) => ({
+                          ...prev,
+                          supervisorId: e.target.value,
+                        }))
+                      }
+                      required
+                    >
+                      {supervisorAccounts.map((sup) => (
+                        <option key={sup.id} value={sup.id}>
+                          {sup.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-field enroll-span-full">
+                    <label htmlFor="edit-enroll-title">Research Title</label>
+                    <input
+                      id="edit-enroll-title"
+                      type="text"
+                      value={editScholarForm.researchTitle}
+                      onChange={(e) =>
+                        setEditScholarForm((prev) => ({
+                          ...prev,
+                          researchTitle: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field enroll-span-full">
+                    <label>RAC Committee Members</label>
+                    <div className="rac-checkbox-grid">
+                      {racMemberAccounts.map((rac) => {
+                        const checked = editScholarForm.racMemberIds.includes(
+                          rac.id
+                        );
+                        return (
+                          <label
+                            key={rac.id}
+                            className={`rac-checkbox-pill ${
+                              checked ? "selected" : ""
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                toggleRacSelection(setEditScholarForm, rac.id)
+                              }
+                            />
+                            <span>{rac.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="form-actions-row">
+                  <button
+                    type="submit"
+                    className="btn-primary-sm"
+                    disabled={savingScholarEdit}
+                  >
+                    {savingScholarEdit ? "Saving..." : "Save Mapping"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={() => setEditingScholar(null)}
+                    disabled={savingScholarEdit}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="users-table-wrap">
+              <table className="users-table">
+                <thead>
+                  <tr>
+                    <th>Enrollment No</th>
+                    <th>Scholar</th>
+                    <th>Research Title</th>
+                    <th>Sem</th>
+                    <th>Supervisor</th>
+                    <th>RAC Members</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scholarsLoading ? (
+                    <tr>
+                      <td colSpan="7" className="table-empty-cell">
+                        Loading enrolled scholars...
+                      </td>
+                    </tr>
+                  ) : scholars.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="table-empty-cell">
+                        No PhD scholars enrolled yet. Use the form above to enroll a scholar.
+                      </td>
+                    </tr>
+                  ) : (
+                    scholars.map((item) => (
+                      <tr key={item.id}>
+                        <td className="user-name-cell">{item.enrollmentNo}</td>
+                        <td>
+                          <div className="user-name-cell">
+                            {item.scholar?.name || "—"}
+                          </div>
+                          <div className="cell-subtext">
+                            {item.scholar?.email}
+                          </div>
+                        </td>
+                        <td>{item.researchTitle}</td>
+                        <td>
+                          <span className="role-tag">
+                            Sem {item.currentSemester}
+                          </span>
+                        </td>
+                        <td>{item.supervisor?.name || "—"}</td>
+                        <td>
+                          {item.racMembers?.length > 0
+                            ? item.racMembers.map((m) => m.name).join(", ")
+                            : "—"}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn-edit-row"
+                            onClick={() => handleStartEditScholar(item)}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {role === "admin" && (
           <section className="panel-card admin-section">
