@@ -18,6 +18,14 @@ const SCHOLAR_STATUS_LABELS = {
   on_leave: "On Leave",
 };
 
+const REPORT_STATUS_LABELS = {
+  draft: "Draft",
+  submitted: "Submitted",
+  resubmission_requested: "Resubmission Requested",
+  supervisor_approved: "Supervisor Approved",
+  rac_approved: "RAC Approved",
+};
+
 const ROLE_CONFIG = {
   admin: {
     badge: "Admin / RAC",
@@ -171,6 +179,22 @@ function DashboardPage({ role }) {
     racMemberIds: [],
   });
 
+  // Day 5: Semester Progress Reports & Document Uploads state
+  const [reports, setReports] = useState([]);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportFeedback, setReportFeedback] = useState(null);
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [reportFiles, setReportFiles] = useState([]);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [selectedReport, setSelectedReport] = useState(null);
+  const [reportForm, setReportForm] = useState({
+    semester: "1",
+    academicSession: "2026-27 (Odd)",
+    workDoneSummary: "",
+    publicationsAndConferences: "",
+    nextSemesterPlan: "",
+  });
+
   const handleUnauthorized = useCallback(() => {
     localStorage.removeItem("report_token");
     localStorage.removeItem("report_user");
@@ -267,6 +291,12 @@ function DashboardPage({ role }) {
       const data = await res.json();
       if (res.ok && data.success) {
         setMyScholarProfile(data.profile || null);
+        if (data.profile?.currentSemester) {
+          setReportForm((prev) => ({
+            ...prev,
+            semester: String(data.profile.currentSemester),
+          }));
+        }
       }
     } catch {
       setMyScholarProfile(null);
@@ -274,6 +304,37 @@ function DashboardPage({ role }) {
       setMyProfileLoading(false);
     }
   }, [handleUnauthorized]);
+
+  const fetchReports = useCallback(async () => {
+    const token = localStorage.getItem("report_token");
+    if (!token) return;
+
+    setReportsLoading(true);
+    try {
+      const endpoint =
+        role === "scholar"
+          ? `${API_BASE_URL}/api/reports/my`
+          : `${API_BASE_URL}/api/reports`;
+
+      const res = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setReports(data.reports || []);
+      }
+    } catch {
+      // keep silent on initial load
+    } finally {
+      setReportsLoading(false);
+    }
+  }, [role, handleUnauthorized]);
 
   useEffect(() => {
     const token = localStorage.getItem("report_token");
@@ -312,12 +373,15 @@ function DashboardPage({ role }) {
     if (role === "admin") {
       fetchUsers();
       fetchScholars();
+      fetchReports();
     } else if (role === "supervisor" || role === "rac_member") {
       fetchScholars();
+      fetchReports();
     } else if (role === "scholar") {
       fetchMyScholarProfile();
+      fetchReports();
     }
-  }, [role, fetchUsers, fetchScholars, fetchMyScholarProfile]);
+  }, [role, fetchUsers, fetchScholars, fetchMyScholarProfile, fetchReports]);
 
   const handleLogout = () => {
     localStorage.removeItem("report_token");
@@ -799,6 +863,93 @@ function DashboardPage({ role }) {
     }
   };
 
+  // Day 5 Handlers: Semester Progress Report Submission & Document Upload
+  const handleLoadDraftIntoForm = (rep) => {
+    setReportFeedback(null);
+    setReportForm({
+      semester: String(rep.semester),
+      academicSession: rep.academicSession || "",
+      workDoneSummary: rep.workDoneSummary || "",
+      publicationsAndConferences: rep.publicationsAndConferences || "",
+      nextSemesterPlan: rep.nextSemesterPlan || "",
+    });
+  };
+
+  const handleSubmitProgressReport = async (actionType) => {
+    setReportFeedback(null);
+
+    if (!reportForm.workDoneSummary.trim()) {
+      setReportFeedback({
+        type: "error",
+        text: "Please enter your research progress summary before saving or submitting.",
+      });
+      return;
+    }
+
+    const token = localStorage.getItem("report_token");
+    if (!token) return handleUnauthorized();
+
+    setSubmittingReport(true);
+    try {
+      const formData = new FormData();
+      formData.append("semester", reportForm.semester);
+      formData.append("academicSession", reportForm.academicSession.trim());
+      formData.append("workDoneSummary", reportForm.workDoneSummary.trim());
+      formData.append(
+        "publicationsAndConferences",
+        reportForm.publicationsAndConferences.trim()
+      );
+      formData.append("nextSemesterPlan", reportForm.nextSemesterPlan.trim());
+      formData.append("action", actionType);
+
+      reportFiles.forEach((file) => {
+        formData.append("documents", file);
+      });
+
+      const res = await fetch(`${API_BASE_URL}/api/reports`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (res.status === 401) return handleUnauthorized();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setReportFeedback({
+          type: "error",
+          text: data.message || "Failed to save progress report.",
+        });
+        return;
+      }
+
+      setReportFiles([]);
+      setFileInputKey((k) => k + 1);
+      if (actionType === "submit") {
+        setReportForm((prev) => ({
+          ...prev,
+          workDoneSummary: "",
+          publicationsAndConferences: "",
+          nextSemesterPlan: "",
+        }));
+      }
+      setReportFeedback({
+        type: "success",
+        text: data.message || "Semester progress report saved.",
+      });
+      fetchReports();
+    } catch {
+      setReportFeedback({
+        type: "error",
+        text: "Network error while uploading progress report.",
+      });
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
   const config = ROLE_CONFIG[role] || ROLE_CONFIG.scholar;
 
   const enrolledScholarUserIds = new Set(
@@ -836,9 +987,9 @@ function DashboardPage({ role }) {
           sub: "Active faculty panel members",
         },
         {
-          label: "Total Accounts",
-          value: String(users.length),
-          sub: `${users.filter((u) => u.isActive).length} active accounts`,
+          label: "Submitted Reports",
+          value: String(reports.filter((r) => r.status !== "draft").length),
+          sub: `${reports.length} total semester records`,
         },
       ];
     }
@@ -850,8 +1001,21 @@ function DashboardPage({ role }) {
           value: String(scholars.length),
           sub: "Under your supervision",
         },
-        { label: "Reports to Review", value: "0", sub: "Awaiting feedback" },
-        { label: "Approved Semesters", value: "0", sub: "Forwarded to RAC" },
+        {
+          label: "Reports to Review",
+          value: String(reports.filter((r) => r.status === "submitted").length),
+          sub: "Awaiting supervisor review",
+        },
+        {
+          label: "Approved Semesters",
+          value: String(
+            reports.filter(
+              (r) =>
+                r.status === "supervisor_approved" || r.status === "rac_approved"
+            ).length
+          ),
+          sub: "Forwarded to RAC",
+        },
       ];
     }
 
@@ -862,12 +1026,24 @@ function DashboardPage({ role }) {
           value: String(scholars.length),
           sub: "Active RAC committees",
         },
-        { label: "Pending Evaluations", value: "0", sub: "Ready for grading" },
-        { label: "Completed Meetings", value: "0", sub: "Signed evaluations" },
+        {
+          label: "Submitted Reports",
+          value: String(reports.length),
+          sub: "Available for committee view",
+        },
+        {
+          label: "RAC Approved",
+          value: String(
+            reports.filter((r) => r.status === "rac_approved").length
+          ),
+          sub: "Completed evaluations",
+        },
       ];
     }
 
     if (role === "scholar") {
+      const submittedCount = reports.filter((r) => r.status !== "draft").length;
+      const draftCount = reports.filter((r) => r.status === "draft").length;
       return [
         {
           label: "Current Semester",
@@ -878,7 +1054,11 @@ function DashboardPage({ role }) {
             ? myScholarProfile.enrollmentNo
             : "Awaiting enrollment",
         },
-        { label: "Submitted Reports", value: "0", sub: "Draft & submitted" },
+        {
+          label: "Submitted Reports",
+          value: String(submittedCount),
+          sub: `${draftCount} saved draft${draftCount === 1 ? "" : "s"}`,
+        },
         {
           label: "RAC Status",
           value: myScholarProfile
@@ -1019,6 +1199,266 @@ function DashboardPage({ role }) {
           </section>
         )}
 
+        {role === "scholar" && (
+          <section className="panel-card scholar-report-section">
+            <div className="panel-header-row">
+              <div>
+                <h3>Semester Progress Report & Document Upload</h3>
+                <p className="panel-subtitle">
+                  Submit your semester research progress summary and attach supporting PDFs, manuscripts, or certificates (max 5 files, 10 MB each).
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary-sm"
+                onClick={fetchReports}
+                disabled={reportsLoading}
+              >
+                {reportsLoading ? "Refreshing..." : "Refresh Reports"}
+              </button>
+            </div>
+
+            {reportFeedback && (
+              <div className={`feedback-banner ${reportFeedback.type}`}>
+                {reportFeedback.text}
+              </div>
+            )}
+
+            {!myScholarProfile ? (
+              <div className="empty-state-box">
+                Semester report submission will unlock once Admin maps your PhD enrollment profile and Supervisor.
+              </div>
+            ) : (
+              <form
+                className="enroll-scholar-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSubmitProgressReport("submit");
+                }}
+              >
+                <div className="enroll-grid">
+                  <div className="form-field">
+                    <label htmlFor="report-semester">Semester</label>
+                    <select
+                      id="report-semester"
+                      value={reportForm.semester}
+                      onChange={(e) =>
+                        setReportForm((prev) => ({
+                          ...prev,
+                          semester: e.target.value,
+                        }))
+                      }
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((sem) => (
+                        <option key={sem} value={sem}>
+                          Semester {sem}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="report-session">Academic Session</label>
+                    <input
+                      id="report-session"
+                      type="text"
+                      placeholder="e.g. 2026-27 (Odd)"
+                      value={reportForm.academicSession}
+                      onChange={(e) =>
+                        setReportForm((prev) => ({
+                          ...prev,
+                          academicSession: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="form-field enroll-span-full">
+                    <label htmlFor="report-work-done">
+                      Research Progress & Work Done Summary *
+                    </label>
+                    <textarea
+                      id="report-work-done"
+                      rows="4"
+                      className="report-textarea"
+                      placeholder="Describe literature review, methodology, experiments, datasets, or thesis chapters completed in this semester..."
+                      value={reportForm.workDoneSummary}
+                      onChange={(e) =>
+                        setReportForm((prev) => ({
+                          ...prev,
+                          workDoneSummary: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="report-publications">
+                      Publications / Conferences / Workshops
+                    </label>
+                    <textarea
+                      id="report-publications"
+                      rows="3"
+                      className="report-textarea"
+                      placeholder="List papers submitted/published, seminars, or coursework completed..."
+                      value={reportForm.publicationsAndConferences}
+                      onChange={(e) =>
+                        setReportForm((prev) => ({
+                          ...prev,
+                          publicationsAndConferences: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="report-next-plan">
+                      Plan for Next Semester
+                    </label>
+                    <textarea
+                      id="report-next-plan"
+                      rows="3"
+                      className="report-textarea"
+                      placeholder="Outline upcoming research milestones and target deliverables..."
+                      value={reportForm.nextSemesterPlan}
+                      onChange={(e) =>
+                        setReportForm((prev) => ({
+                          ...prev,
+                          nextSemesterPlan: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="form-field enroll-span-full">
+                    <label htmlFor="report-docs">
+                      Attach Supporting Documents (PDF, DOC, DOCX, PNG, JPG)
+                    </label>
+                    <input
+                      key={fileInputKey}
+                      id="report-docs"
+                      type="file"
+                      multiple
+                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                      onChange={(e) =>
+                        setReportFiles(Array.from(e.target.files || []))
+                      }
+                    />
+                    {reportFiles.length > 0 && (
+                      <div className="rac-chip-list">
+                        {reportFiles.map((f) => (
+                          <span key={f.name} className="rac-chip">
+                            {f.name} ({Math.max(1, Math.round(f.size / 1024))} KB)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-actions-row">
+                  <button
+                    type="submit"
+                    className="btn-primary-sm"
+                    disabled={submittingReport}
+                  >
+                    {submittingReport
+                      ? "Uploading..."
+                      : "Submit Semester Report"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    disabled={submittingReport}
+                    onClick={() => handleSubmitProgressReport("draft")}
+                  >
+                    Save as Draft
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="users-table-wrap">
+              <table className="users-table">
+                <thead>
+                  <tr>
+                    <th>Semester</th>
+                    <th>Session</th>
+                    <th>Progress Summary</th>
+                    <th>Documents</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportsLoading ? (
+                    <tr>
+                      <td colSpan="6" className="table-empty-cell">
+                        Loading your reports...
+                      </td>
+                    </tr>
+                  ) : reports.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="table-empty-cell">
+                        No semester progress reports created yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    reports.map((rep) => (
+                      <tr key={rep.id}>
+                        <td className="user-name-cell">
+                          Semester {rep.semester}
+                        </td>
+                        <td>{rep.academicSession || "—"}</td>
+                        <td className="summary-preview-cell">
+                          {rep.workDoneSummary}
+                        </td>
+                        <td>
+                          {rep.attachments?.length > 0 ? (
+                            <div className="doc-links-col">
+                              {rep.attachments.map((att, idx) => (
+                                <a
+                                  key={`${att.fileName}-${idx}`}
+                                  href={`${API_BASE_URL}${att.fileUrl}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="doc-download-link"
+                                >
+                                  {att.originalName}
+                                </a>
+                              ))}
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          <span className="role-tag">
+                            {REPORT_STATUS_LABELS[rep.status] || rep.status}
+                          </span>
+                        </td>
+                        <td>
+                          {(rep.status === "draft" ||
+                            rep.status === "resubmission_requested") && (
+                            <button
+                              type="button"
+                              className="btn-edit-row"
+                              onClick={() => handleLoadDraftIntoForm(rep)}
+                            >
+                              Edit Draft
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         {(role === "supervisor" || role === "rac_member") && (
           <section className="panel-card assigned-scholars-section">
             <div className="panel-header-row">
@@ -1092,6 +1532,156 @@ function DashboardPage({ role }) {
                           {item.racMembers?.length > 0
                             ? item.racMembers.map((m) => m.name).join(", ")
                             : "—"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {(role === "admin" || role === "supervisor" || role === "rac_member") && (
+          <section className="panel-card submitted-reports-section">
+            <div className="panel-header-row">
+              <div>
+                <h3>Submitted Semester Progress Reports</h3>
+                <p className="panel-subtitle">
+                  Inspect semester progress submissions and download attached scholar documents.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary-sm"
+                onClick={fetchReports}
+                disabled={reportsLoading}
+              >
+                {reportsLoading ? "Refreshing..." : "Refresh Reports"}
+              </button>
+            </div>
+
+            {selectedReport && (
+              <div className="edit-user-panel">
+                <div className="edit-user-header">
+                  <h4>
+                    {selectedReport.scholar?.name} (
+                    {selectedReport.scholarProfile?.enrollmentNo}) — Semester{" "}
+                    {selectedReport.semester}
+                  </h4>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={() => setSelectedReport(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="scholar-overview-grid">
+                  <div className="overview-item overview-span-full">
+                    <span className="overview-label">Work Done Summary</span>
+                    <span className="overview-value">
+                      {selectedReport.workDoneSummary}
+                    </span>
+                  </div>
+                  <div className="overview-item">
+                    <span className="overview-label">
+                      Publications & Conferences
+                    </span>
+                    <span className="overview-sub">
+                      {selectedReport.publicationsAndConferences || "None listed"}
+                    </span>
+                  </div>
+                  <div className="overview-item">
+                    <span className="overview-label">Next Semester Plan</span>
+                    <span className="overview-sub">
+                      {selectedReport.nextSemesterPlan || "None listed"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="users-table-wrap">
+              <table className="users-table">
+                <thead>
+                  <tr>
+                    <th>Scholar</th>
+                    <th>Semester</th>
+                    <th>Summary</th>
+                    <th>Attachments</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportsLoading ? (
+                    <tr>
+                      <td colSpan="6" className="table-empty-cell">
+                        Loading semester reports...
+                      </td>
+                    </tr>
+                  ) : reports.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="table-empty-cell">
+                        No semester progress reports submitted yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    reports.map((rep) => (
+                      <tr key={rep.id}>
+                        <td>
+                          <div className="user-name-cell">
+                            {rep.scholar?.name || "—"}
+                          </div>
+                          <div className="cell-subtext">
+                            {rep.scholarProfile?.enrollmentNo}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="role-tag">Sem {rep.semester}</span>
+                          {rep.academicSession && (
+                            <div className="cell-subtext">
+                              {rep.academicSession}
+                            </div>
+                          )}
+                        </td>
+                        <td className="summary-preview-cell">
+                          {rep.workDoneSummary}
+                        </td>
+                        <td>
+                          {rep.attachments?.length > 0 ? (
+                            <div className="doc-links-col">
+                              {rep.attachments.map((att, idx) => (
+                                <a
+                                  key={`${att.fileName}-${idx}`}
+                                  href={`${API_BASE_URL}${att.fileUrl}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="doc-download-link"
+                                >
+                                  {att.originalName}
+                                </a>
+                              ))}
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          <span className="role-tag">
+                            {REPORT_STATUS_LABELS[rep.status] || rep.status}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn-edit-row"
+                            onClick={() => setSelectedReport(rep)}
+                          >
+                            View Details
+                          </button>
                         </td>
                       </tr>
                     ))
