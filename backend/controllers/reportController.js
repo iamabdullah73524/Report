@@ -4,7 +4,8 @@ const ScholarProfile = require("../models/ScholarProfile");
 const REPORT_POPULATE = [
   {
     path: "scholarProfile",
-    select: "enrollmentNo researchTitle currentSemester status supervisor racMembers",
+    select:
+      "enrollmentNo researchTitle currentSemester status supervisor racMembers",
     populate: [
       { path: "supervisor", select: "name email department" },
       { path: "racMembers", select: "name email department" },
@@ -13,6 +14,10 @@ const REPORT_POPULATE = [
   {
     path: "scholarUser",
     select: "name email department",
+  },
+  {
+    path: "evaluationHistory.reviewer",
+    select: "name email role department",
   },
 ];
 
@@ -26,8 +31,30 @@ const formatReport = (doc) => ({
   attachments: doc.attachments || [],
   status: doc.status,
   submittedAt: doc.submittedAt,
-  supervisorRemarks: doc.supervisorRemarks,
-  racRemarks: doc.racRemarks,
+  supervisorRemarks: doc.supervisorRemarks || "",
+  supervisorGrade: doc.supervisorGrade || "",
+  supervisorReviewedAt: doc.supervisorReviewedAt || null,
+  racRemarks: doc.racRemarks || "",
+  racGrade: doc.racGrade || "",
+  racReviewedAt: doc.racReviewedAt || null,
+  evaluationHistory: Array.isArray(doc.evaluationHistory)
+    ? doc.evaluationHistory.map((entry) => ({
+        reviewer: entry.reviewer
+          ? {
+              id: entry.reviewer._id,
+              name: entry.reviewer.name,
+              email: entry.reviewer.email,
+              role: entry.reviewer.role,
+              department: entry.reviewer.department,
+            }
+          : null,
+        reviewerRole: entry.reviewerRole,
+        decision: entry.decision,
+        grade: entry.grade || "",
+        remarks: entry.remarks || "",
+        reviewedAt: entry.reviewedAt,
+      }))
+    : [],
   createdAt: doc.createdAt,
   updatedAt: doc.updatedAt,
   scholar: doc.scholarUser
@@ -107,7 +134,7 @@ const submitProgressReport = async (req, res) => {
           success: false,
           message: `Semester ${semNumber} report is already ${report.status.replace(
             "_",
-            " "
+            " ",
           )} and cannot be overwritten`,
         });
       }
@@ -152,7 +179,7 @@ const submitProgressReport = async (req, res) => {
     }
 
     const populated = await ProgressReport.findById(report._id).populate(
-      REPORT_POPULATE
+      REPORT_POPULATE,
     );
 
     return res.status(201).json({
@@ -239,8 +266,151 @@ const getReportsByRole = async (req, res) => {
   }
 };
 
+// @desc    Evaluate / review a scholar's submitted progress report
+// @route   PUT /api/reports/:id/review
+// @access  Private (Supervisor, RAC Member, Admin)
+const reviewProgressReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { decision, grade, remarks } = req.body;
+
+    const report = await ProgressReport.findById(id).populate(
+      "scholarProfile",
+      "supervisor racMembers",
+    );
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Semester progress report not found",
+      });
+    }
+
+    if (report.status === "draft") {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot evaluate a report that is still in draft state",
+      });
+    }
+
+    const cleanRemarks = typeof remarks === "string" ? remarks.trim() : "";
+    const cleanGrade = typeof grade === "string" ? grade.trim() : "";
+
+    if (!cleanRemarks) {
+      return res.status(400).json({
+        success: false,
+        message: "Evaluation remarks are required",
+      });
+    }
+
+    const userRole = req.user.role;
+    const userIdStr = String(req.user._id);
+
+    if (userRole === "supervisor") {
+      const assignedSupId = String(report.scholarProfile?.supervisor || "");
+      if (assignedSupId !== userIdStr) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "You are not the assigned supervisor for this scholar's report",
+        });
+      }
+
+      if (
+        !["supervisor_approved", "resubmission_requested"].includes(decision)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Supervisor decision must be 'supervisor_approved' or 'resubmission_requested'",
+        });
+      }
+
+      report.status = decision;
+      report.supervisorRemarks = cleanRemarks;
+      if (cleanGrade) {
+        report.supervisorGrade = cleanGrade;
+      }
+      report.supervisorReviewedAt = new Date();
+    } else if (userRole === "rac_member" || userRole === "admin") {
+      if (userRole === "rac_member") {
+        const racIds = (report.scholarProfile?.racMembers || []).map(String);
+        if (!racIds.includes(userIdStr)) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "You are not assigned to this scholar's RAC committee panel",
+          });
+        }
+      }
+
+      if (
+        ![
+          "rac_approved",
+          "supervisor_approved",
+          "resubmission_requested",
+        ].includes(decision)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "RAC / Admin decision must be 'rac_approved', 'supervisor_approved', or 'resubmission_requested'",
+        });
+      }
+
+      report.status = decision;
+      report.racRemarks = cleanRemarks;
+      if (cleanGrade) {
+        report.racGrade = cleanGrade;
+      }
+      report.racReviewedAt = new Date();
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to evaluate progress reports",
+      });
+    }
+
+    const newEntry = {
+      reviewer: req.user._id,
+      reviewerRole: userRole,
+      decision,
+      grade: cleanGrade,
+      remarks: cleanRemarks,
+      reviewedAt: new Date(),
+    };
+
+    report.evaluationHistory = report.evaluationHistory.filter(
+      (entry) =>
+        !(
+          String(entry.reviewer) === userIdStr &&
+          entry.reviewerRole === userRole
+        ),
+    );
+    report.evaluationHistory.push(newEntry);
+
+    await report.save();
+
+    const populated = await ProgressReport.findById(report._id).populate(
+      REPORT_POPULATE,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Evaluation recorded and report status updated successfully",
+      report: formatReport(populated),
+    });
+  } catch (error) {
+    console.error("Review progress report error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error while recording evaluation",
+    });
+  }
+};
+
 module.exports = {
   submitProgressReport,
   getMyReports,
   getReportsByRole,
+  reviewProgressReport,
 };

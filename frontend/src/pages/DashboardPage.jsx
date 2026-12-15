@@ -97,6 +97,11 @@ const ROLE_CONFIG = {
   },
 };
 
+const getDefaultDecisionForRole = (currentRole) => {
+  if (currentRole === "supervisor") return "supervisor_approved";
+  return "rac_approved";
+};
+
 function DashboardPage({ role }) {
   const navigate = useNavigate();
   const [user, setUser] = useState(() => {
@@ -193,6 +198,16 @@ function DashboardPage({ role }) {
     workDoneSummary: "",
     publicationsAndConferences: "",
     nextSemesterPlan: "",
+  });
+
+  // Day 6: Supervisor & RAC Evaluation Workflow state
+  const [reviewingReport, setReviewingReport] = useState(null);
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState(null);
+  const [reviewForm, setReviewForm] = useState({
+    decision: getDefaultDecisionForRole(role),
+    grade: "",
+    remarks: "",
   });
 
   const handleUnauthorized = useCallback(() => {
@@ -873,6 +888,9 @@ function DashboardPage({ role }) {
       publicationsAndConferences: rep.publicationsAndConferences || "",
       nextSemesterPlan: rep.nextSemesterPlan || "",
     });
+    document
+      .querySelector(".scholar-report-section")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleSubmitProgressReport = async (actionType) => {
@@ -947,6 +965,87 @@ function DashboardPage({ role }) {
       });
     } finally {
       setSubmittingReport(false);
+    }
+  };
+
+  // Day 6 Handlers: Supervisor & RAC Evaluation Workflow
+  const handleStartReviewReport = (rep) => {
+    setReviewFeedback(null);
+    setSelectedReport(null);
+    setReviewingReport(rep);
+    setReviewForm({
+      decision: getDefaultDecisionForRole(role),
+      grade:
+        role === "supervisor"
+          ? rep.supervisorGrade || ""
+          : rep.racGrade || "",
+      remarks:
+        role === "supervisor"
+          ? rep.supervisorRemarks || ""
+          : rep.racRemarks || "",
+    });
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewingReport) return;
+    setReviewFeedback(null);
+
+    if (!reviewForm.remarks.trim()) {
+      setReviewFeedback({
+        type: "error",
+        text: "Please provide evaluation remarks before submitting.",
+      });
+      return;
+    }
+
+    const token = localStorage.getItem("report_token");
+    if (!token) return handleUnauthorized();
+
+    setReviewSaving(true);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/reports/${reviewingReport.id}/review`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            decision: reviewForm.decision,
+            grade: reviewForm.grade.trim(),
+            remarks: reviewForm.remarks.trim(),
+          }),
+        }
+      );
+
+      if (res.status === 401) return handleUnauthorized();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setReviewFeedback({
+          type: "error",
+          text: data.message || "Failed to record evaluation.",
+        });
+        return;
+      }
+
+      setReports((prev) =>
+        prev.map((item) => (item.id === reviewingReport.id ? data.report : item))
+      );
+      setReviewingReport(null);
+      setReviewFeedback({
+        type: "success",
+        text: data.message || "Evaluation recorded successfully.",
+      });
+    } catch {
+      setReviewFeedback({
+        type: "error",
+        text: "Network error while saving evaluation.",
+      });
+    } finally {
+      setReviewSaving(false);
     }
   };
 
@@ -1379,6 +1478,82 @@ function DashboardPage({ role }) {
               </form>
             )}
 
+            {selectedReport && (
+              <div className="edit-user-panel">
+                <div className="edit-user-header">
+                  <h4>
+                    Evaluation Feedback — Semester {selectedReport.semester} (
+                    {REPORT_STATUS_LABELS[selectedReport.status] ||
+                      selectedReport.status}
+                    )
+                  </h4>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={() => setSelectedReport(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="scholar-overview-grid">
+                  <div className="overview-item">
+                    <span className="overview-label">Supervisor Evaluation</span>
+                    <span className="overview-value">
+                      {selectedReport.supervisorGrade
+                        ? `Grade: ${selectedReport.supervisorGrade}`
+                        : "Pending / No Grade"}
+                    </span>
+                    <span className="overview-sub">
+                      {selectedReport.supervisorRemarks ||
+                        "No supervisor remarks recorded yet."}
+                    </span>
+                  </div>
+
+                  <div className="overview-item">
+                    <span className="overview-label">RAC Committee Evaluation</span>
+                    <span className="overview-value">
+                      {selectedReport.racGrade
+                        ? `Grade: ${selectedReport.racGrade}`
+                        : "Pending / No Grade"}
+                    </span>
+                    <span className="overview-sub">
+                      {selectedReport.racRemarks ||
+                        "No RAC remarks recorded yet."}
+                    </span>
+                  </div>
+
+                  {selectedReport.evaluationHistory?.length > 0 && (
+                    <div className="overview-item overview-span-full">
+                      <span className="overview-label">Evaluation Timeline</span>
+                      <div className="eval-history-list">
+                        {selectedReport.evaluationHistory.map((item, idx) => (
+                          <div key={idx} className="eval-history-item">
+                            <div className="eval-history-top">
+                              <strong>
+                                {item.reviewer?.name || "Reviewer"} (
+                                {ROLE_LABELS[item.reviewerRole] ||
+                                  item.reviewerRole}
+                                )
+                              </strong>
+                              <span className="role-tag">
+                                {REPORT_STATUS_LABELS[item.decision] ||
+                                  item.decision}
+                                {item.grade ? ` • Grade: ${item.grade}` : ""}
+                              </span>
+                            </div>
+                            {item.remarks && (
+                              <p className="overview-sub">{item.remarks}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="users-table-wrap">
               <table className="users-table">
                 <thead>
@@ -1439,16 +1614,29 @@ function DashboardPage({ role }) {
                           </span>
                         </td>
                         <td>
-                          {(rep.status === "draft" ||
-                            rep.status === "resubmission_requested") && (
-                            <button
-                              type="button"
-                              className="btn-edit-row"
-                              onClick={() => handleLoadDraftIntoForm(rep)}
-                            >
-                              Edit Draft
-                            </button>
-                          )}
+                          <div className="table-action-group">
+                            {rep.status !== "draft" && (
+                              <button
+                                type="button"
+                                className="btn-edit-row"
+                                onClick={() => setSelectedReport(rep)}
+                              >
+                                Feedback
+                              </button>
+                            )}
+                            {(rep.status === "draft" ||
+                              rep.status === "resubmission_requested") && (
+                              <button
+                                type="button"
+                                className="btn-edit-row"
+                                onClick={() => handleLoadDraftIntoForm(rep)}
+                              >
+                                {rep.status === "resubmission_requested"
+                                  ? "Revise"
+                                  : "Edit Draft"}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1546,9 +1734,9 @@ function DashboardPage({ role }) {
           <section className="panel-card submitted-reports-section">
             <div className="panel-header-row">
               <div>
-                <h3>Submitted Semester Progress Reports</h3>
+                <h3>Submitted Semester Progress Reports & Evaluation</h3>
                 <p className="panel-subtitle">
-                  Inspect semester progress submissions and download attached scholar documents.
+                  Inspect semester submissions, download scholar documents, and record supervisor or RAC evaluation remarks.
                 </p>
               </div>
               <button
@@ -1560,6 +1748,125 @@ function DashboardPage({ role }) {
                 {reportsLoading ? "Refreshing..." : "Refresh Reports"}
               </button>
             </div>
+
+            {reviewFeedback && (
+              <div className={`feedback-banner ${reviewFeedback.type}`}>
+                {reviewFeedback.text}
+              </div>
+            )}
+
+            {reviewingReport && (
+              <form className="edit-user-panel" onSubmit={handleSubmitReview}>
+                <div className="edit-user-header">
+                  <h4>
+                    Evaluate Report: {reviewingReport.scholar?.name} (
+                    {reviewingReport.scholarProfile?.enrollmentNo}) — Semester{" "}
+                    {reviewingReport.semester}
+                  </h4>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={() => setReviewingReport(null)}
+                    disabled={reviewSaving}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="edit-user-grid">
+                  <div className="form-field">
+                    <label htmlFor="review-decision">Evaluation Decision</label>
+                    <select
+                      id="review-decision"
+                      value={reviewForm.decision}
+                      onChange={(e) =>
+                        setReviewForm((prev) => ({
+                          ...prev,
+                          decision: e.target.value,
+                        }))
+                      }
+                    >
+                      {role === "supervisor" ? (
+                        <>
+                          <option value="supervisor_approved">
+                            Approve for RAC (Supervisor Approved)
+                          </option>
+                          <option value="resubmission_requested">
+                            Request Resubmission
+                          </option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="rac_approved">
+                            RAC Approved
+                          </option>
+                          <option value="supervisor_approved">
+                            Supervisor Approved
+                          </option>
+                          <option value="resubmission_requested">
+                            Request Resubmission
+                          </option>
+                        </>
+                      )}
+                    </select>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="review-grade">Grade / Rating (Optional)</label>
+                    <input
+                      id="review-grade"
+                      type="text"
+                      placeholder="e.g. A / Satisfactory / 9.0"
+                      value={reviewForm.grade}
+                      onChange={(e) =>
+                        setReviewForm((prev) => ({
+                          ...prev,
+                          grade: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="form-field enroll-span-full">
+                    <label htmlFor="review-remarks">
+                      Evaluation Remarks / Recommendations *
+                    </label>
+                    <textarea
+                      id="review-remarks"
+                      rows="3"
+                      className="report-textarea"
+                      placeholder="Write constructive feedback, milestones achieved, or revision instructions for the scholar..."
+                      value={reviewForm.remarks}
+                      onChange={(e) =>
+                        setReviewForm((prev) => ({
+                          ...prev,
+                          remarks: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="form-actions-row">
+                  <button
+                    type="submit"
+                    className="btn-primary-sm"
+                    disabled={reviewSaving}
+                  >
+                    {reviewSaving ? "Saving Evaluation..." : "Submit Evaluation"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary-sm"
+                    onClick={() => setReviewingReport(null)}
+                    disabled={reviewSaving}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
 
             {selectedReport && (
               <div className="edit-user-panel">
@@ -1597,6 +1904,30 @@ function DashboardPage({ role }) {
                     <span className="overview-label">Next Semester Plan</span>
                     <span className="overview-sub">
                       {selectedReport.nextSemesterPlan || "None listed"}
+                    </span>
+                  </div>
+                  <div className="overview-item">
+                    <span className="overview-label">Supervisor Remarks</span>
+                    <span className="overview-sub">
+                      {selectedReport.supervisorRemarks
+                        ? `${selectedReport.supervisorRemarks}${
+                            selectedReport.supervisorGrade
+                              ? ` (Grade: ${selectedReport.supervisorGrade})`
+                              : ""
+                          }`
+                        : "Pending review"}
+                    </span>
+                  </div>
+                  <div className="overview-item">
+                    <span className="overview-label">RAC Remarks</span>
+                    <span className="overview-sub">
+                      {selectedReport.racRemarks
+                        ? `${selectedReport.racRemarks}${
+                            selectedReport.racGrade
+                              ? ` (Grade: ${selectedReport.racGrade})`
+                              : ""
+                          }`
+                        : "Pending RAC review"}
                     </span>
                   </div>
                 </div>
@@ -1673,15 +2004,34 @@ function DashboardPage({ role }) {
                           <span className="role-tag">
                             {REPORT_STATUS_LABELS[rep.status] || rep.status}
                           </span>
+                          {(rep.supervisorGrade || rep.racGrade) && (
+                            <div className="cell-subtext">
+                              {rep.racGrade
+                                ? `RAC Grade: ${rep.racGrade}`
+                                : `Sup Grade: ${rep.supervisorGrade}`}
+                            </div>
+                          )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="btn-edit-row"
-                            onClick={() => setSelectedReport(rep)}
-                          >
-                            View Details
-                          </button>
+                          <div className="table-action-group">
+                            <button
+                              type="button"
+                              className="btn-edit-row"
+                              onClick={() => handleStartReviewReport(rep)}
+                            >
+                              Evaluate
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-edit-row"
+                              onClick={() => {
+                                setReviewingReport(null);
+                                setSelectedReport(rep);
+                              }}
+                            >
+                              Details
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
