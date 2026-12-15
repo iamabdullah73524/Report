@@ -11,6 +11,41 @@ const attachmentSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const evaluationLogSchema = new mongoose.Schema(
+  {
+    reviewer: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    reviewerRole: {
+      type: String,
+      enum: ["supervisor", "rac_member", "admin"],
+      required: true,
+    },
+    decision: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    grade: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    remarks: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    reviewedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
+
 const progressReportSchema = new mongoose.Schema(
   {
     scholarProfile: {
@@ -70,11 +105,30 @@ const progressReportSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    supervisorGrade: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    supervisorReviewedAt: {
+      type: Date,
+      default: null,
+    },
     racRemarks: {
       type: String,
       trim: true,
       default: "",
     },
+    racGrade: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    racReviewedAt: {
+      type: Date,
+      default: null,
+    },
+    evaluationHistory: [evaluationLogSchema],
   },
   {
     timestamps: true,

@@ -3,6 +3,7 @@ const {
   submitProgressReport,
   getMyReports,
   getReportsByRole,
+  reviewProgressReport,
 } = require("../controllers/reportController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const { uploadReportDocs } = require("../middleware/uploadMiddleware");
@@ -33,6 +34,12 @@ router.post(
     });
   },
   submitProgressReport
+);
+
+router.put(
+  "/:id/review",
+  authorizeRoles("supervisor", "rac_member", "admin"),
+  reviewProgressReport
 );
 
 module.exports = router;
