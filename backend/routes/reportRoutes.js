@@ -4,6 +4,8 @@ const {
   getMyReports,
   getReportsByRole,
   reviewProgressReport,
+  resetReportEvaluation,
+  downloadReportPdf,
 } = require("../controllers/reportController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const { uploadReportDocs } = require("../middleware/uploadMiddleware");
@@ -36,10 +38,22 @@ router.post(
   submitProgressReport
 );
 
+router.get(
+  "/:id/pdf",
+  authorizeRoles("scholar", "supervisor", "rac_member", "admin"),
+  downloadReportPdf
+);
+
 router.put(
   "/:id/review",
   authorizeRoles("supervisor", "rac_member", "admin"),
   reviewProgressReport
+);
+
+router.put(
+  "/:id/reset",
+  authorizeRoles("admin"),
+  resetReportEvaluation
 );
 
 module.exports = router;
