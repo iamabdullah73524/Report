@@ -1,11 +1,12 @@
 const ProgressReport = require("../models/ProgressReport");
 const ScholarProfile = require("../models/ScholarProfile");
+const { streamRacProgressReportPdf } = require("../utils/pdfReportGenerator");
 
 const REPORT_POPULATE = [
   {
     path: "scholarProfile",
     select:
-      "enrollmentNo researchTitle currentSemester status supervisor racMembers",
+      "enrollmentNo researchTitle currentSemester status supervisor racMembers department",
     populate: [
       { path: "supervisor", select: "name email department" },
       { path: "racMembers", select: "name email department" },
@@ -71,6 +72,7 @@ const formatReport = (doc) => ({
         enrollmentNo: doc.scholarProfile.enrollmentNo,
         researchTitle: doc.scholarProfile.researchTitle,
         currentSemester: doc.scholarProfile.currentSemester,
+        department: doc.scholarProfile.department || "",
         supervisor: doc.scholarProfile.supervisor || null,
         racMembers: doc.scholarProfile.racMembers || [],
       }
@@ -134,7 +136,7 @@ const submitProgressReport = async (req, res) => {
           success: false,
           message: `Semester ${semNumber} report is already ${report.status.replace(
             "_",
-            " ",
+            " "
           )} and cannot be overwritten`,
         });
       }
@@ -179,7 +181,7 @@ const submitProgressReport = async (req, res) => {
     }
 
     const populated = await ProgressReport.findById(report._id).populate(
-      REPORT_POPULATE,
+      REPORT_POPULATE
     );
 
     return res.status(201).json({
@@ -276,7 +278,7 @@ const reviewProgressReport = async (req, res) => {
 
     const report = await ProgressReport.findById(id).populate(
       "scholarProfile",
-      "supervisor racMembers",
+      "supervisor racMembers"
     );
     if (!report) {
       return res.status(404).json({
@@ -315,9 +317,7 @@ const reviewProgressReport = async (req, res) => {
         });
       }
 
-      if (
-        !["supervisor_approved", "resubmission_requested"].includes(decision)
-      ) {
+      if (!["supervisor_approved", "resubmission_requested"].includes(decision)) {
         return res.status(400).json({
           success: false,
           message:
@@ -384,14 +384,14 @@ const reviewProgressReport = async (req, res) => {
         !(
           String(entry.reviewer) === userIdStr &&
           entry.reviewerRole === userRole
-        ),
+        )
     );
     report.evaluationHistory.push(newEntry);
 
     await report.save();
 
     const populated = await ProgressReport.findById(report._id).populate(
-      REPORT_POPULATE,
+      REPORT_POPULATE
     );
 
     return res.status(200).json({
@@ -408,9 +408,127 @@ const reviewProgressReport = async (req, res) => {
   }
 };
 
+// @desc    Reset evaluation & approvals on a report back to submitted
+// @route   PUT /api/reports/:id/reset
+// @access  Private (Admin only)
+const resetReportEvaluation = async (req, res) => {
+  try {
+    const report = await ProgressReport.findById(req.params.id);
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Semester progress report not found",
+      });
+    }
+
+    if (report.status === "draft") {
+      return res.status(400).json({
+        success: false,
+        message: "Draft reports do not have evaluations to reset",
+      });
+    }
+
+    report.status = "submitted";
+    report.supervisorRemarks = "";
+    report.supervisorGrade = "";
+    report.supervisorReviewedAt = null;
+    report.racRemarks = "";
+    report.racGrade = "";
+    report.racReviewedAt = null;
+    report.evaluationHistory = [];
+
+    await report.save();
+
+    const populated = await ProgressReport.findById(report._id).populate(
+      REPORT_POPULATE
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Evaluation and approvals reset to Submitted successfully",
+      report: formatReport(populated),
+    });
+  } catch (error) {
+    console.error("Reset report evaluation error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error while resetting evaluation",
+    });
+  }
+};
+
+// @desc    Download official RAC progress report as PDF
+// @route   GET /api/reports/:id/pdf
+// @access  Private (Scholar owner, Assigned Supervisor, RAC Member, Admin)
+const downloadReportPdf = async (req, res) => {
+  try {
+    const report = await ProgressReport.findById(req.params.id).populate(
+      REPORT_POPULATE
+    );
+
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Semester progress report not found",
+      });
+    }
+
+    const userRole = req.user.role;
+    const userIdStr = String(req.user._id);
+
+    if (userRole === "scholar") {
+      if (String(report.scholarUser?._id || report.scholarUser) !== userIdStr) {
+        return res.status(403).json({
+          success: false,
+          message: "Not authorized to download another scholar's report PDF",
+        });
+      }
+    } else if (userRole === "supervisor") {
+      const supId = String(
+        report.scholarProfile?.supervisor?._id ||
+          report.scholarProfile?.supervisor ||
+          ""
+      );
+      if (supId !== userIdStr) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not the assigned supervisor for this report",
+        });
+      }
+    } else if (userRole === "rac_member") {
+      const racIds = (report.scholarProfile?.racMembers || []).map((m) =>
+        String(m._id || m)
+      );
+      if (!racIds.includes(userIdStr)) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not assigned to this scholar's RAC panel",
+        });
+      }
+    } else if (userRole !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to download this report PDF",
+      });
+    }
+
+    streamRacProgressReportPdf(res, formatReport(report));
+  } catch (error) {
+    console.error("Download report PDF error:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: error.message || "Server error while generating PDF report",
+      });
+    }
+  }
+};
+
 module.exports = {
   submitProgressReport,
   getMyReports,
   getReportsByRole,
   reviewProgressReport,
+  resetReportEvaluation,
+  downloadReportPdf,
 };

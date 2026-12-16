@@ -210,6 +210,10 @@ function DashboardPage({ role }) {
     remarks: "",
   });
 
+  // Day 7: PDF Download & Admin Evaluation Reset state
+  const [downloadingPdfId, setDownloadingPdfId] = useState("");
+  const [resettingReportId, setResettingReportId] = useState("");
+
   const handleUnauthorized = useCallback(() => {
     localStorage.removeItem("report_token");
     localStorage.removeItem("report_user");
@@ -1049,6 +1053,103 @@ function DashboardPage({ role }) {
     }
   };
 
+  // Day 7 Handlers: PDF Download & Admin Reset Evaluation
+  const handleDownloadPdf = async (rep) => {
+    const token = localStorage.getItem("report_token");
+    if (!token) return handleUnauthorized();
+
+    setDownloadingPdfId(rep.id);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/reports/${rep.id}/pdf`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (res.status === 401) return handleUnauthorized();
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const msg = errData.message || "Could not download PDF report.";
+        if (role === "scholar") {
+          setReportFeedback({ type: "error", text: msg });
+        } else {
+          setReviewFeedback({ type: "error", text: msg });
+        }
+        return;
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const fileName =
+        match?.[1] || `RAC_Report_Semester_${rep.semester}.pdf`;
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      const msg = "Network error while downloading PDF report.";
+      if (role === "scholar") {
+        setReportFeedback({ type: "error", text: msg });
+      } else {
+        setReviewFeedback({ type: "error", text: msg });
+      }
+    } finally {
+      setDownloadingPdfId("");
+    }
+  };
+
+  const handleResetEvaluation = async (rep) => {
+    setReviewFeedback(null);
+    const token = localStorage.getItem("report_token");
+    if (!token) return handleUnauthorized();
+
+    setResettingReportId(rep.id);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/reports/${rep.id}/reset`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (res.status === 401) return handleUnauthorized();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setReviewFeedback({
+          type: "error",
+          text: data.message || "Failed to reset report evaluation.",
+        });
+        return;
+      }
+
+      setReports((prev) =>
+        prev.map((item) => (item.id === rep.id ? data.report : item))
+      );
+      if (selectedReport?.id === rep.id) {
+        setSelectedReport(data.report);
+      }
+      setReviewFeedback({
+        type: "success",
+        text: data.message || "Evaluation reset to Submitted successfully.",
+      });
+    } catch {
+      setReviewFeedback({
+        type: "error",
+        text: "Network error while resetting evaluation.",
+      });
+    } finally {
+      setResettingReportId("");
+    }
+  };
+
   const config = ROLE_CONFIG[role] || ROLE_CONFIG.scholar;
 
   const enrolledScholarUserIds = new Set(
@@ -1624,6 +1725,16 @@ function DashboardPage({ role }) {
                                 Feedback
                               </button>
                             )}
+                            {rep.status !== "draft" && (
+                              <button
+                                type="button"
+                                className="btn-edit-row"
+                                disabled={downloadingPdfId === rep.id}
+                                onClick={() => handleDownloadPdf(rep)}
+                              >
+                                {downloadingPdfId === rep.id ? "PDF..." : "PDF"}
+                              </button>
+                            )}
                             {(rep.status === "draft" ||
                               rep.status === "resubmission_requested") && (
                               <button
@@ -1736,7 +1847,7 @@ function DashboardPage({ role }) {
               <div>
                 <h3>Submitted Semester Progress Reports & Evaluation</h3>
                 <p className="panel-subtitle">
-                  Inspect semester submissions, download scholar documents, and record supervisor or RAC evaluation remarks.
+                  Inspect semester submissions, download scholar documents, export official RAC PDFs, and record supervisor or RAC evaluation remarks.
                 </p>
               </div>
               <button
@@ -2024,6 +2135,14 @@ function DashboardPage({ role }) {
                             <button
                               type="button"
                               className="btn-edit-row"
+                              disabled={downloadingPdfId === rep.id}
+                              onClick={() => handleDownloadPdf(rep)}
+                            >
+                              {downloadingPdfId === rep.id ? "PDF..." : "PDF"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-edit-row"
                               onClick={() => {
                                 setReviewingReport(null);
                                 setSelectedReport(rep);
@@ -2031,6 +2150,18 @@ function DashboardPage({ role }) {
                             >
                               Details
                             </button>
+                            {role === "admin" && rep.status !== "submitted" && (
+                              <button
+                                type="button"
+                                className="btn-edit-row"
+                                disabled={resettingReportId === rep.id}
+                                onClick={() => handleResetEvaluation(rep)}
+                              >
+                                {resettingReportId === rep.id
+                                  ? "Resetting..."
+                                  : "Reset"}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
