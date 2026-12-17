@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import AccountSettingsSection from "../components/dashboard/AccountSettingsSection";
+import AdminUserManagement from "../components/dashboard/AdminUserManagement";
+import ScholarMappingSection from "../components/dashboard/ScholarMappingSection";
+import ScholarReportsSection from "../components/dashboard/ScholarReportsSection";
+import SubmittedReportsSection from "../components/dashboard/SubmittedReportsSection";
 import "./DashboardPage.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -112,16 +117,12 @@ function DashboardPage({ role }) {
     }
   });
 
-  // Account Settings: Toggle open/close states for forms
+  // Account Settings state
   const [isProfileFormOpen, setIsProfileFormOpen] = useState(false);
   const [isPasswordFormOpen, setIsPasswordFormOpen] = useState(false);
-
-  // Account Settings: Profile state
   const [profileForm, setProfileForm] = useState({ name: "", department: "" });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState(null);
-
-  // Account Settings: Change Password state
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
     newPassword: "",
@@ -145,8 +146,6 @@ function DashboardPage({ role }) {
     role: "scholar",
     department: "",
   });
-
-  // Admin Edit User state
   const [editingUser, setEditingUser] = useState(null);
   const [editSaving, setEditSaving] = useState(false);
   const [editUserForm, setEditUserForm] = useState({
@@ -157,7 +156,7 @@ function DashboardPage({ role }) {
     password: "",
   });
 
-  // Day 4: Scholar Enrollment & Committee Mapping state
+  // Scholar Enrollment & Committee Mapping state
   const [scholars, setScholars] = useState([]);
   const [scholarsLoading, setScholarsLoading] = useState(false);
   const [myScholarProfile, setMyScholarProfile] = useState(null);
@@ -172,7 +171,6 @@ function DashboardPage({ role }) {
     supervisorId: "",
     racMemberIds: [],
   });
-
   const [editingScholar, setEditingScholar] = useState(null);
   const [savingScholarEdit, setSavingScholarEdit] = useState(false);
   const [editScholarForm, setEditScholarForm] = useState({
@@ -184,7 +182,7 @@ function DashboardPage({ role }) {
     racMemberIds: [],
   });
 
-  // Day 5: Semester Progress Reports & Document Uploads state
+  // Semester Progress Reports & Evaluation state
   const [reports, setReports] = useState([]);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [reportFeedback, setReportFeedback] = useState(null);
@@ -199,8 +197,6 @@ function DashboardPage({ role }) {
     publicationsAndConferences: "",
     nextSemesterPlan: "",
   });
-
-  // Day 6: Supervisor & RAC Evaluation Workflow state
   const [reviewingReport, setReviewingReport] = useState(null);
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState(null);
@@ -210,9 +206,12 @@ function DashboardPage({ role }) {
     remarks: "",
   });
 
-  // Day 7: PDF Download & Admin Evaluation Reset state
+  // PDF Download, Reset & Day 8 Search/Filter state
   const [downloadingPdfId, setDownloadingPdfId] = useState("");
   const [resettingReportId, setResettingReportId] = useState("");
+  const [reportSearchQuery, setReportSearchQuery] = useState("");
+  const [reportStatusFilter, setReportStatusFilter] = useState("all");
+  const [reportSemesterFilter, setReportSemesterFilter] = useState("all");
 
   const handleUnauthorized = useCallback(() => {
     localStorage.removeItem("report_token");
@@ -231,7 +230,9 @@ function DashboardPage({ role }) {
       if (searchQuery.trim()) params.set("search", searchQuery.trim());
 
       const queryString = params.toString();
-      const url = `${API_BASE_URL}/api/users${queryString ? `?${queryString}` : ""}`;
+      const url = `${API_BASE_URL}/api/users${
+        queryString ? `?${queryString}` : ""
+      }`;
 
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
@@ -368,9 +369,7 @@ function DashboardPage({ role }) {
       },
     })
       .then((res) => {
-        if (!res.ok) {
-          throw new Error("Session expired");
-        }
+        if (!res.ok) throw new Error("Session expired");
         return res.json();
       })
       .then((data) => {
@@ -703,14 +702,17 @@ function DashboardPage({ role }) {
 
     setTogglingUserId(targetUser.id);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/users/${targetUser.id}/status`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ isActive: !targetUser.isActive }),
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/api/users/${targetUser.id}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ isActive: !targetUser.isActive }),
+        }
+      );
 
       if (res.status === 401) return handleUnauthorized();
 
@@ -725,7 +727,9 @@ function DashboardPage({ role }) {
 
       setUsers((prev) =>
         prev.map((item) =>
-          item.id === targetUser.id ? { ...item, isActive: data.user.isActive } : item
+          item.id === targetUser.id
+            ? { ...item, isActive: data.user.isActive }
+            : item
         )
       );
       setAdminFeedback({
@@ -742,7 +746,6 @@ function DashboardPage({ role }) {
     }
   };
 
-  // Day 4 Handlers: Scholar Enrollment & Committee Mapping
   const toggleRacSelection = (setter, memberId) => {
     setter((prev) => {
       const exists = prev.racMemberIds.includes(memberId);
@@ -801,7 +804,8 @@ function DashboardPage({ role }) {
       });
       setMappingFeedback({
         type: "success",
-        text: data.message || "Scholar enrolled and committee mapped successfully.",
+        text:
+          data.message || "Scholar enrolled and committee mapped successfully.",
       });
       fetchScholars();
     } catch {
@@ -837,21 +841,24 @@ function DashboardPage({ role }) {
 
     setSavingScholarEdit(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/scholars/${editingScholar.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          enrollmentNo: editScholarForm.enrollmentNo.trim(),
-          researchTitle: editScholarForm.researchTitle.trim(),
-          currentSemester: Number(editScholarForm.currentSemester) || 1,
-          status: editScholarForm.status,
-          supervisorId: editScholarForm.supervisorId,
-          racMemberIds: editScholarForm.racMemberIds,
-        }),
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/api/scholars/${editingScholar.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            enrollmentNo: editScholarForm.enrollmentNo.trim(),
+            researchTitle: editScholarForm.researchTitle.trim(),
+            currentSemester: Number(editScholarForm.currentSemester) || 1,
+            status: editScholarForm.status,
+            supervisorId: editScholarForm.supervisorId,
+            racMemberIds: editScholarForm.racMemberIds,
+          }),
+        }
+      );
 
       if (res.status === 401) return handleUnauthorized();
 
@@ -865,7 +872,9 @@ function DashboardPage({ role }) {
       }
 
       setScholars((prev) =>
-        prev.map((item) => (item.id === editingScholar.id ? data.profile : item))
+        prev.map((item) =>
+          item.id === editingScholar.id ? data.profile : item
+        )
       );
       setEditingScholar(null);
       setMappingFeedback({
@@ -882,7 +891,6 @@ function DashboardPage({ role }) {
     }
   };
 
-  // Day 5 Handlers: Semester Progress Report Submission & Document Upload
   const handleLoadDraftIntoForm = (rep) => {
     setReportFeedback(null);
     setReportForm({
@@ -972,7 +980,6 @@ function DashboardPage({ role }) {
     }
   };
 
-  // Day 6 Handlers: Supervisor & RAC Evaluation Workflow
   const handleStartReviewReport = (rep) => {
     setReviewFeedback(null);
     setSelectedReport(null);
@@ -1036,7 +1043,9 @@ function DashboardPage({ role }) {
       }
 
       setReports((prev) =>
-        prev.map((item) => (item.id === reviewingReport.id ? data.report : item))
+        prev.map((item) =>
+          item.id === reviewingReport.id ? data.report : item
+        )
       );
       setReviewingReport(null);
       setReviewFeedback({
@@ -1053,7 +1062,6 @@ function DashboardPage({ role }) {
     }
   };
 
-  // Day 7 Handlers: PDF Download & Admin Reset Evaluation
   const handleDownloadPdf = async (rep) => {
     const token = localStorage.getItem("report_token");
     if (!token) return handleUnauthorized();
@@ -1156,7 +1164,10 @@ function DashboardPage({ role }) {
     scholars.map((s) => s.scholar?.id).filter(Boolean)
   );
   const availableScholarAccounts = users.filter(
-    (u) => u.role === "scholar" && u.isActive && !enrolledScholarUserIds.has(u.id)
+    (u) =>
+      u.role === "scholar" &&
+      u.isActive &&
+      !enrolledScholarUserIds.has(u.id)
   );
   const supervisorAccounts = users.filter(
     (u) => u.role === "supervisor" && u.isActive
@@ -1211,7 +1222,8 @@ function DashboardPage({ role }) {
           value: String(
             reports.filter(
               (r) =>
-                r.status === "supervisor_approved" || r.status === "rac_approved"
+                r.status === "supervisor_approved" ||
+                r.status === "rac_approved"
             ).length
           ),
           sub: "Forwarded to RAC",
@@ -1284,9 +1296,7 @@ function DashboardPage({ role }) {
 
         <div className="topbar-right">
           <div className="topbar-user-info">
-            <p className="topbar-user-name">
-              {user?.name || "University User"}
-            </p>
+            <p className="topbar-user-name">{user?.name || "University User"}</p>
             <p className="topbar-user-meta">
               {user?.email}
               {user?.department ? ` • ${user.department}` : ""}
@@ -1391,7 +1401,9 @@ function DashboardPage({ role }) {
                       ))}
                     </div>
                   ) : (
-                    <span className="overview-sub">No RAC members assigned yet</span>
+                    <span className="overview-sub">
+                      No RAC members assigned yet
+                    </span>
                   )}
                 </div>
               </div>
@@ -1400,362 +1412,28 @@ function DashboardPage({ role }) {
         )}
 
         {role === "scholar" && (
-          <section className="panel-card scholar-report-section">
-            <div className="panel-header-row">
-              <div>
-                <h3>Semester Progress Report & Document Upload</h3>
-                <p className="panel-subtitle">
-                  Submit your semester research progress summary and attach supporting PDFs, manuscripts, or certificates (max 5 files, 10 MB each).
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary-sm"
-                onClick={fetchReports}
-                disabled={reportsLoading}
-              >
-                {reportsLoading ? "Refreshing..." : "Refresh Reports"}
-              </button>
-            </div>
-
-            {reportFeedback && (
-              <div className={`feedback-banner ${reportFeedback.type}`}>
-                {reportFeedback.text}
-              </div>
-            )}
-
-            {!myScholarProfile ? (
-              <div className="empty-state-box">
-                Semester report submission will unlock once Admin maps your PhD enrollment profile and Supervisor.
-              </div>
-            ) : (
-              <form
-                className="enroll-scholar-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSubmitProgressReport("submit");
-                }}
-              >
-                <div className="enroll-grid">
-                  <div className="form-field">
-                    <label htmlFor="report-semester">Semester</label>
-                    <select
-                      id="report-semester"
-                      value={reportForm.semester}
-                      onChange={(e) =>
-                        setReportForm((prev) => ({
-                          ...prev,
-                          semester: e.target.value,
-                        }))
-                      }
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((sem) => (
-                        <option key={sem} value={sem}>
-                          Semester {sem}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="report-session">Academic Session</label>
-                    <input
-                      id="report-session"
-                      type="text"
-                      placeholder="e.g. 2026-27 (Odd)"
-                      value={reportForm.academicSession}
-                      onChange={(e) =>
-                        setReportForm((prev) => ({
-                          ...prev,
-                          academicSession: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="form-field enroll-span-full">
-                    <label htmlFor="report-work-done">
-                      Research Progress & Work Done Summary *
-                    </label>
-                    <textarea
-                      id="report-work-done"
-                      rows="4"
-                      className="report-textarea"
-                      placeholder="Describe literature review, methodology, experiments, datasets, or thesis chapters completed in this semester..."
-                      value={reportForm.workDoneSummary}
-                      onChange={(e) =>
-                        setReportForm((prev) => ({
-                          ...prev,
-                          workDoneSummary: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="report-publications">
-                      Publications / Conferences / Workshops
-                    </label>
-                    <textarea
-                      id="report-publications"
-                      rows="3"
-                      className="report-textarea"
-                      placeholder="List papers submitted/published, seminars, or coursework completed..."
-                      value={reportForm.publicationsAndConferences}
-                      onChange={(e) =>
-                        setReportForm((prev) => ({
-                          ...prev,
-                          publicationsAndConferences: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="report-next-plan">
-                      Plan for Next Semester
-                    </label>
-                    <textarea
-                      id="report-next-plan"
-                      rows="3"
-                      className="report-textarea"
-                      placeholder="Outline upcoming research milestones and target deliverables..."
-                      value={reportForm.nextSemesterPlan}
-                      onChange={(e) =>
-                        setReportForm((prev) => ({
-                          ...prev,
-                          nextSemesterPlan: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="form-field enroll-span-full">
-                    <label htmlFor="report-docs">
-                      Attach Supporting Documents (PDF, DOC, DOCX, PNG, JPG)
-                    </label>
-                    <input
-                      key={fileInputKey}
-                      id="report-docs"
-                      type="file"
-                      multiple
-                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
-                      onChange={(e) =>
-                        setReportFiles(Array.from(e.target.files || []))
-                      }
-                    />
-                    {reportFiles.length > 0 && (
-                      <div className="rac-chip-list">
-                        {reportFiles.map((f) => (
-                          <span key={f.name} className="rac-chip">
-                            {f.name} ({Math.max(1, Math.round(f.size / 1024))} KB)
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="form-actions-row">
-                  <button
-                    type="submit"
-                    className="btn-primary-sm"
-                    disabled={submittingReport}
-                  >
-                    {submittingReport
-                      ? "Uploading..."
-                      : "Submit Semester Report"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    disabled={submittingReport}
-                    onClick={() => handleSubmitProgressReport("draft")}
-                  >
-                    Save as Draft
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {selectedReport && (
-              <div className="edit-user-panel">
-                <div className="edit-user-header">
-                  <h4>
-                    Evaluation Feedback — Semester {selectedReport.semester} (
-                    {REPORT_STATUS_LABELS[selectedReport.status] ||
-                      selectedReport.status}
-                    )
-                  </h4>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setSelectedReport(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="scholar-overview-grid">
-                  <div className="overview-item">
-                    <span className="overview-label">Supervisor Evaluation</span>
-                    <span className="overview-value">
-                      {selectedReport.supervisorGrade
-                        ? `Grade: ${selectedReport.supervisorGrade}`
-                        : "Pending / No Grade"}
-                    </span>
-                    <span className="overview-sub">
-                      {selectedReport.supervisorRemarks ||
-                        "No supervisor remarks recorded yet."}
-                    </span>
-                  </div>
-
-                  <div className="overview-item">
-                    <span className="overview-label">RAC Committee Evaluation</span>
-                    <span className="overview-value">
-                      {selectedReport.racGrade
-                        ? `Grade: ${selectedReport.racGrade}`
-                        : "Pending / No Grade"}
-                    </span>
-                    <span className="overview-sub">
-                      {selectedReport.racRemarks ||
-                        "No RAC remarks recorded yet."}
-                    </span>
-                  </div>
-
-                  {selectedReport.evaluationHistory?.length > 0 && (
-                    <div className="overview-item overview-span-full">
-                      <span className="overview-label">Evaluation Timeline</span>
-                      <div className="eval-history-list">
-                        {selectedReport.evaluationHistory.map((item, idx) => (
-                          <div key={idx} className="eval-history-item">
-                            <div className="eval-history-top">
-                              <strong>
-                                {item.reviewer?.name || "Reviewer"} (
-                                {ROLE_LABELS[item.reviewerRole] ||
-                                  item.reviewerRole}
-                                )
-                              </strong>
-                              <span className="role-tag">
-                                {REPORT_STATUS_LABELS[item.decision] ||
-                                  item.decision}
-                                {item.grade ? ` • Grade: ${item.grade}` : ""}
-                              </span>
-                            </div>
-                            {item.remarks && (
-                              <p className="overview-sub">{item.remarks}</p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="users-table-wrap">
-              <table className="users-table">
-                <thead>
-                  <tr>
-                    <th>Semester</th>
-                    <th>Session</th>
-                    <th>Progress Summary</th>
-                    <th>Documents</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportsLoading ? (
-                    <tr>
-                      <td colSpan="6" className="table-empty-cell">
-                        Loading your reports...
-                      </td>
-                    </tr>
-                  ) : reports.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="table-empty-cell">
-                        No semester progress reports created yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    reports.map((rep) => (
-                      <tr key={rep.id}>
-                        <td className="user-name-cell">
-                          Semester {rep.semester}
-                        </td>
-                        <td>{rep.academicSession || "—"}</td>
-                        <td className="summary-preview-cell">
-                          {rep.workDoneSummary}
-                        </td>
-                        <td>
-                          {rep.attachments?.length > 0 ? (
-                            <div className="doc-links-col">
-                              {rep.attachments.map((att, idx) => (
-                                <a
-                                  key={`${att.fileName}-${idx}`}
-                                  href={`${API_BASE_URL}${att.fileUrl}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="doc-download-link"
-                                >
-                                  {att.originalName}
-                                </a>
-                              ))}
-                            </div>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>
-                          <span className="role-tag">
-                            {REPORT_STATUS_LABELS[rep.status] || rep.status}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="table-action-group">
-                            {rep.status !== "draft" && (
-                              <button
-                                type="button"
-                                className="btn-edit-row"
-                                onClick={() => setSelectedReport(rep)}
-                              >
-                                Feedback
-                              </button>
-                            )}
-                            {rep.status !== "draft" && (
-                              <button
-                                type="button"
-                                className="btn-edit-row"
-                                disabled={downloadingPdfId === rep.id}
-                                onClick={() => handleDownloadPdf(rep)}
-                              >
-                                {downloadingPdfId === rep.id ? "PDF..." : "PDF"}
-                              </button>
-                            )}
-                            {(rep.status === "draft" ||
-                              rep.status === "resubmission_requested") && (
-                              <button
-                                type="button"
-                                className="btn-edit-row"
-                                onClick={() => handleLoadDraftIntoForm(rep)}
-                              >
-                                {rep.status === "resubmission_requested"
-                                  ? "Revise"
-                                  : "Edit Draft"}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <ScholarReportsSection
+            apiBaseUrl={API_BASE_URL}
+            myScholarProfile={myScholarProfile}
+            reports={reports}
+            reportsLoading={reportsLoading}
+            fetchReports={fetchReports}
+            reportFeedback={reportFeedback}
+            reportForm={reportForm}
+            setReportForm={setReportForm}
+            reportFiles={reportFiles}
+            setReportFiles={setReportFiles}
+            fileInputKey={fileInputKey}
+            submittingReport={submittingReport}
+            handleSubmitProgressReport={handleSubmitProgressReport}
+            selectedReport={selectedReport}
+            setSelectedReport={setSelectedReport}
+            handleLoadDraftIntoForm={handleLoadDraftIntoForm}
+            downloadingPdfId={downloadingPdfId}
+            handleDownloadPdf={handleDownloadPdf}
+            roleLabels={ROLE_LABELS}
+            reportStatusLabels={REPORT_STATUS_LABELS}
+          />
         )}
 
         {(role === "supervisor" || role === "rac_member") && (
@@ -1841,1270 +1519,110 @@ function DashboardPage({ role }) {
           </section>
         )}
 
-        {(role === "admin" || role === "supervisor" || role === "rac_member") && (
-          <section className="panel-card submitted-reports-section">
-            <div className="panel-header-row">
-              <div>
-                <h3>Submitted Semester Progress Reports & Evaluation</h3>
-                <p className="panel-subtitle">
-                  Inspect semester submissions, download scholar documents, export official RAC PDFs, and record supervisor or RAC evaluation remarks.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary-sm"
-                onClick={fetchReports}
-                disabled={reportsLoading}
-              >
-                {reportsLoading ? "Refreshing..." : "Refresh Reports"}
-              </button>
-            </div>
-
-            {reviewFeedback && (
-              <div className={`feedback-banner ${reviewFeedback.type}`}>
-                {reviewFeedback.text}
-              </div>
-            )}
-
-            {reviewingReport && (
-              <form className="edit-user-panel" onSubmit={handleSubmitReview}>
-                <div className="edit-user-header">
-                  <h4>
-                    Evaluate Report: {reviewingReport.scholar?.name} (
-                    {reviewingReport.scholarProfile?.enrollmentNo}) — Semester{" "}
-                    {reviewingReport.semester}
-                  </h4>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setReviewingReport(null)}
-                    disabled={reviewSaving}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="edit-user-grid">
-                  <div className="form-field">
-                    <label htmlFor="review-decision">Evaluation Decision</label>
-                    <select
-                      id="review-decision"
-                      value={reviewForm.decision}
-                      onChange={(e) =>
-                        setReviewForm((prev) => ({
-                          ...prev,
-                          decision: e.target.value,
-                        }))
-                      }
-                    >
-                      {role === "supervisor" ? (
-                        <>
-                          <option value="supervisor_approved">
-                            Approve for RAC (Supervisor Approved)
-                          </option>
-                          <option value="resubmission_requested">
-                            Request Resubmission
-                          </option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="rac_approved">
-                            RAC Approved
-                          </option>
-                          <option value="supervisor_approved">
-                            Supervisor Approved
-                          </option>
-                          <option value="resubmission_requested">
-                            Request Resubmission
-                          </option>
-                        </>
-                      )}
-                    </select>
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="review-grade">Grade / Rating (Optional)</label>
-                    <input
-                      id="review-grade"
-                      type="text"
-                      placeholder="e.g. A / Satisfactory / 9.0"
-                      value={reviewForm.grade}
-                      onChange={(e) =>
-                        setReviewForm((prev) => ({
-                          ...prev,
-                          grade: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="form-field enroll-span-full">
-                    <label htmlFor="review-remarks">
-                      Evaluation Remarks / Recommendations *
-                    </label>
-                    <textarea
-                      id="review-remarks"
-                      rows="3"
-                      className="report-textarea"
-                      placeholder="Write constructive feedback, milestones achieved, or revision instructions for the scholar..."
-                      value={reviewForm.remarks}
-                      onChange={(e) =>
-                        setReviewForm((prev) => ({
-                          ...prev,
-                          remarks: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="form-actions-row">
-                  <button
-                    type="submit"
-                    className="btn-primary-sm"
-                    disabled={reviewSaving}
-                  >
-                    {reviewSaving ? "Saving Evaluation..." : "Submit Evaluation"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setReviewingReport(null)}
-                    disabled={reviewSaving}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {selectedReport && (
-              <div className="edit-user-panel">
-                <div className="edit-user-header">
-                  <h4>
-                    {selectedReport.scholar?.name} (
-                    {selectedReport.scholarProfile?.enrollmentNo}) — Semester{" "}
-                    {selectedReport.semester}
-                  </h4>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setSelectedReport(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="scholar-overview-grid">
-                  <div className="overview-item overview-span-full">
-                    <span className="overview-label">Work Done Summary</span>
-                    <span className="overview-value">
-                      {selectedReport.workDoneSummary}
-                    </span>
-                  </div>
-                  <div className="overview-item">
-                    <span className="overview-label">
-                      Publications & Conferences
-                    </span>
-                    <span className="overview-sub">
-                      {selectedReport.publicationsAndConferences || "None listed"}
-                    </span>
-                  </div>
-                  <div className="overview-item">
-                    <span className="overview-label">Next Semester Plan</span>
-                    <span className="overview-sub">
-                      {selectedReport.nextSemesterPlan || "None listed"}
-                    </span>
-                  </div>
-                  <div className="overview-item">
-                    <span className="overview-label">Supervisor Remarks</span>
-                    <span className="overview-sub">
-                      {selectedReport.supervisorRemarks
-                        ? `${selectedReport.supervisorRemarks}${
-                            selectedReport.supervisorGrade
-                              ? ` (Grade: ${selectedReport.supervisorGrade})`
-                              : ""
-                          }`
-                        : "Pending review"}
-                    </span>
-                  </div>
-                  <div className="overview-item">
-                    <span className="overview-label">RAC Remarks</span>
-                    <span className="overview-sub">
-                      {selectedReport.racRemarks
-                        ? `${selectedReport.racRemarks}${
-                            selectedReport.racGrade
-                              ? ` (Grade: ${selectedReport.racGrade})`
-                              : ""
-                          }`
-                        : "Pending RAC review"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="users-table-wrap">
-              <table className="users-table">
-                <thead>
-                  <tr>
-                    <th>Scholar</th>
-                    <th>Semester</th>
-                    <th>Summary</th>
-                    <th>Attachments</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportsLoading ? (
-                    <tr>
-                      <td colSpan="6" className="table-empty-cell">
-                        Loading semester reports...
-                      </td>
-                    </tr>
-                  ) : reports.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="table-empty-cell">
-                        No semester progress reports submitted yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    reports.map((rep) => (
-                      <tr key={rep.id}>
-                        <td>
-                          <div className="user-name-cell">
-                            {rep.scholar?.name || "—"}
-                          </div>
-                          <div className="cell-subtext">
-                            {rep.scholarProfile?.enrollmentNo}
-                          </div>
-                        </td>
-                        <td>
-                          <span className="role-tag">Sem {rep.semester}</span>
-                          {rep.academicSession && (
-                            <div className="cell-subtext">
-                              {rep.academicSession}
-                            </div>
-                          )}
-                        </td>
-                        <td className="summary-preview-cell">
-                          {rep.workDoneSummary}
-                        </td>
-                        <td>
-                          {rep.attachments?.length > 0 ? (
-                            <div className="doc-links-col">
-                              {rep.attachments.map((att, idx) => (
-                                <a
-                                  key={`${att.fileName}-${idx}`}
-                                  href={`${API_BASE_URL}${att.fileUrl}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="doc-download-link"
-                                >
-                                  {att.originalName}
-                                </a>
-                              ))}
-                            </div>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>
-                          <span className="role-tag">
-                            {REPORT_STATUS_LABELS[rep.status] || rep.status}
-                          </span>
-                          {(rep.supervisorGrade || rep.racGrade) && (
-                            <div className="cell-subtext">
-                              {rep.racGrade
-                                ? `RAC Grade: ${rep.racGrade}`
-                                : `Sup Grade: ${rep.supervisorGrade}`}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div className="table-action-group">
-                            <button
-                              type="button"
-                              className="btn-edit-row"
-                              onClick={() => handleStartReviewReport(rep)}
-                            >
-                              Evaluate
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-edit-row"
-                              disabled={downloadingPdfId === rep.id}
-                              onClick={() => handleDownloadPdf(rep)}
-                            >
-                              {downloadingPdfId === rep.id ? "PDF..." : "PDF"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-edit-row"
-                              onClick={() => {
-                                setReviewingReport(null);
-                                setSelectedReport(rep);
-                              }}
-                            >
-                              Details
-                            </button>
-                            {role === "admin" && rep.status !== "submitted" && (
-                              <button
-                                type="button"
-                                className="btn-edit-row"
-                                disabled={resettingReportId === rep.id}
-                                onClick={() => handleResetEvaluation(rep)}
-                              >
-                                {resettingReportId === rep.id
-                                  ? "Resetting..."
-                                  : "Reset"}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+        {(role === "admin" ||
+          role === "supervisor" ||
+          role === "rac_member") && (
+          <SubmittedReportsSection
+            role={role}
+            apiBaseUrl={API_BASE_URL}
+            reports={reports}
+            reportsLoading={reportsLoading}
+            fetchReports={fetchReports}
+            reviewFeedback={reviewFeedback}
+            reviewingReport={reviewingReport}
+            setReviewingReport={setReviewingReport}
+            reviewForm={reviewForm}
+            setReviewForm={setReviewForm}
+            reviewSaving={reviewSaving}
+            handleStartReviewReport={handleStartReviewReport}
+            handleSubmitReview={handleSubmitReview}
+            selectedReport={selectedReport}
+            setSelectedReport={setSelectedReport}
+            downloadingPdfId={downloadingPdfId}
+            handleDownloadPdf={handleDownloadPdf}
+            resettingReportId={resettingReportId}
+            handleResetEvaluation={handleResetEvaluation}
+            reportStatusLabels={REPORT_STATUS_LABELS}
+            reportSearchQuery={reportSearchQuery}
+            setReportSearchQuery={setReportSearchQuery}
+            reportStatusFilter={reportStatusFilter}
+            setReportStatusFilter={setReportStatusFilter}
+            reportSemesterFilter={reportSemesterFilter}
+            setReportSemesterFilter={setReportSemesterFilter}
+          />
         )}
 
         {role === "admin" && (
-          <section className="panel-card mapping-section">
-            <div className="panel-header-row">
-              <div>
-                <h3>Scholar Enrollment & RAC Committee Mapping</h3>
-                <p className="panel-subtitle">
-                  Enroll PhD scholars with their research topic and assign a Supervisor and RAC committee members.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary-sm"
-                onClick={fetchScholars}
-                disabled={scholarsLoading}
-              >
-                {scholarsLoading ? "Refreshing..." : "Refresh Roster"}
-              </button>
-            </div>
-
-            {mappingFeedback && (
-              <div className={`feedback-banner ${mappingFeedback.type}`}>
-                {mappingFeedback.text}
-              </div>
-            )}
-
-            <form className="enroll-scholar-form" onSubmit={handleEnrollScholar}>
-              <div className="enroll-grid">
-                <div className="form-field">
-                  <label htmlFor="enroll-scholar-select">Scholar Account</label>
-                  <select
-                    id="enroll-scholar-select"
-                    value={enrollForm.scholarUserId}
-                    onChange={(e) =>
-                      setEnrollForm((prev) => ({
-                        ...prev,
-                        scholarUserId: e.target.value,
-                      }))
-                    }
-                    required
-                  >
-                    <option value="">-- Select Unenrolled Scholar --</option>
-                    {availableScholarAccounts.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="enroll-no">Enrollment / Roll No</label>
-                  <input
-                    id="enroll-no"
-                    type="text"
-                    placeholder="e.g. PHD-CS-2026-001"
-                    value={enrollForm.enrollmentNo}
-                    onChange={(e) =>
-                      setEnrollForm((prev) => ({
-                        ...prev,
-                        enrollmentNo: e.target.value,
-                      }))
-                    }
-                    required
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="enroll-semester">Current Semester</label>
-                  <select
-                    id="enroll-semester"
-                    value={enrollForm.currentSemester}
-                    onChange={(e) =>
-                      setEnrollForm((prev) => ({
-                        ...prev,
-                        currentSemester: e.target.value,
-                      }))
-                    }
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((sem) => (
-                      <option key={sem} value={sem}>
-                        Semester {sem}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="enroll-supervisor">Assign Supervisor</label>
-                  <select
-                    id="enroll-supervisor"
-                    value={enrollForm.supervisorId}
-                    onChange={(e) =>
-                      setEnrollForm((prev) => ({
-                        ...prev,
-                        supervisorId: e.target.value,
-                      }))
-                    }
-                    required
-                  >
-                    <option value="">-- Select Supervisor --</option>
-                    {supervisorAccounts.map((sup) => (
-                      <option key={sup.id} value={sup.id}>
-                        {sup.name} ({sup.department || sup.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-field enroll-span-full">
-                  <label htmlFor="enroll-title">PhD Research Title / Topic</label>
-                  <input
-                    id="enroll-title"
-                    type="text"
-                    placeholder="e.g. Privacy-Preserving Federated Learning for Healthcare Systems"
-                    value={enrollForm.researchTitle}
-                    onChange={(e) =>
-                      setEnrollForm((prev) => ({
-                        ...prev,
-                        researchTitle: e.target.value,
-                      }))
-                    }
-                    required
-                  />
-                </div>
-
-                <div className="form-field enroll-span-full">
-                  <label>Assign RAC Committee Members</label>
-                  {racMemberAccounts.length === 0 ? (
-                    <p className="settings-summary-text">
-                      No active RAC Member accounts available. Create RAC Member users below first.
-                    </p>
-                  ) : (
-                    <div className="rac-checkbox-grid">
-                      {racMemberAccounts.map((rac) => {
-                        const checked = enrollForm.racMemberIds.includes(rac.id);
-                        return (
-                          <label
-                            key={rac.id}
-                            className={`rac-checkbox-pill ${
-                              checked ? "selected" : ""
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                toggleRacSelection(setEnrollForm, rac.id)
-                              }
-                            />
-                            <span>
-                              {rac.name}
-                              {rac.department ? ` (${rac.department})` : ""}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="btn-primary-sm"
-                disabled={enrollingScholar}
-              >
-                {enrollingScholar
-                  ? "Enrolling Scholar..."
-                  : "Enroll & Map Committee"}
-              </button>
-            </form>
-
-            {editingScholar && (
-              <form className="edit-user-panel" onSubmit={handleSaveScholarEdit}>
-                <div className="edit-user-header">
-                  <h4>
-                    Edit Mapping: {editingScholar.scholar?.name} (
-                    {editingScholar.enrollmentNo})
-                  </h4>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setEditingScholar(null)}
-                    disabled={savingScholarEdit}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="edit-user-grid">
-                  <div className="form-field">
-                    <label htmlFor="edit-enroll-no">Enrollment No</label>
-                    <input
-                      id="edit-enroll-no"
-                      type="text"
-                      value={editScholarForm.enrollmentNo}
-                      onChange={(e) =>
-                        setEditScholarForm((prev) => ({
-                          ...prev,
-                          enrollmentNo: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-enroll-sem">Semester</label>
-                    <select
-                      id="edit-enroll-sem"
-                      value={editScholarForm.currentSemester}
-                      onChange={(e) =>
-                        setEditScholarForm((prev) => ({
-                          ...prev,
-                          currentSemester: e.target.value,
-                        }))
-                      }
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((sem) => (
-                        <option key={sem} value={sem}>
-                          Semester {sem}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-enroll-status">Status</label>
-                    <select
-                      id="edit-enroll-status"
-                      value={editScholarForm.status}
-                      onChange={(e) =>
-                        setEditScholarForm((prev) => ({
-                          ...prev,
-                          status: e.target.value,
-                        }))
-                      }
-                    >
-                      <option value="active">Active</option>
-                      <option value="submitted">Thesis Submitted</option>
-                      <option value="awarded">PhD Awarded</option>
-                      <option value="on_leave">On Leave</option>
-                    </select>
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-enroll-sup">Supervisor</label>
-                    <select
-                      id="edit-enroll-sup"
-                      value={editScholarForm.supervisorId}
-                      onChange={(e) =>
-                        setEditScholarForm((prev) => ({
-                          ...prev,
-                          supervisorId: e.target.value,
-                        }))
-                      }
-                      required
-                    >
-                      {supervisorAccounts.map((sup) => (
-                        <option key={sup.id} value={sup.id}>
-                          {sup.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-field enroll-span-full">
-                    <label htmlFor="edit-enroll-title">Research Title</label>
-                    <input
-                      id="edit-enroll-title"
-                      type="text"
-                      value={editScholarForm.researchTitle}
-                      onChange={(e) =>
-                        setEditScholarForm((prev) => ({
-                          ...prev,
-                          researchTitle: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field enroll-span-full">
-                    <label>RAC Committee Members</label>
-                    <div className="rac-checkbox-grid">
-                      {racMemberAccounts.map((rac) => {
-                        const checked = editScholarForm.racMemberIds.includes(
-                          rac.id
-                        );
-                        return (
-                          <label
-                            key={rac.id}
-                            className={`rac-checkbox-pill ${
-                              checked ? "selected" : ""
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                toggleRacSelection(setEditScholarForm, rac.id)
-                              }
-                            />
-                            <span>{rac.name}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="form-actions-row">
-                  <button
-                    type="submit"
-                    className="btn-primary-sm"
-                    disabled={savingScholarEdit}
-                  >
-                    {savingScholarEdit ? "Saving..." : "Save Mapping"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setEditingScholar(null)}
-                    disabled={savingScholarEdit}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <div className="users-table-wrap">
-              <table className="users-table">
-                <thead>
-                  <tr>
-                    <th>Enrollment No</th>
-                    <th>Scholar</th>
-                    <th>Research Title</th>
-                    <th>Sem</th>
-                    <th>Supervisor</th>
-                    <th>RAC Members</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {scholarsLoading ? (
-                    <tr>
-                      <td colSpan="7" className="table-empty-cell">
-                        Loading enrolled scholars...
-                      </td>
-                    </tr>
-                  ) : scholars.length === 0 ? (
-                    <tr>
-                      <td colSpan="7" className="table-empty-cell">
-                        No PhD scholars enrolled yet. Use the form above to enroll a scholar.
-                      </td>
-                    </tr>
-                  ) : (
-                    scholars.map((item) => (
-                      <tr key={item.id}>
-                        <td className="user-name-cell">{item.enrollmentNo}</td>
-                        <td>
-                          <div className="user-name-cell">
-                            {item.scholar?.name || "—"}
-                          </div>
-                          <div className="cell-subtext">
-                            {item.scholar?.email}
-                          </div>
-                        </td>
-                        <td>{item.researchTitle}</td>
-                        <td>
-                          <span className="role-tag">
-                            Sem {item.currentSemester}
-                          </span>
-                        </td>
-                        <td>{item.supervisor?.name || "—"}</td>
-                        <td>
-                          {item.racMembers?.length > 0
-                            ? item.racMembers.map((m) => m.name).join(", ")
-                            : "—"}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn-edit-row"
-                            onClick={() => handleStartEditScholar(item)}
-                          >
-                            Edit
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <ScholarMappingSection
+            scholars={scholars}
+            scholarsLoading={scholarsLoading}
+            fetchScholars={fetchScholars}
+            mappingFeedback={mappingFeedback}
+            enrollForm={enrollForm}
+            setEnrollForm={setEnrollForm}
+            enrollingScholar={enrollingScholar}
+            handleEnrollScholar={handleEnrollScholar}
+            availableScholarAccounts={availableScholarAccounts}
+            supervisorAccounts={supervisorAccounts}
+            racMemberAccounts={racMemberAccounts}
+            toggleRacSelection={toggleRacSelection}
+            editingScholar={editingScholar}
+            setEditingScholar={setEditingScholar}
+            editScholarForm={editScholarForm}
+            setEditScholarForm={setEditScholarForm}
+            savingScholarEdit={savingScholarEdit}
+            handleStartEditScholar={handleStartEditScholar}
+            handleSaveScholarEdit={handleSaveScholarEdit}
+          />
         )}
 
         {role === "admin" && (
-          <section className="panel-card admin-section">
-            <div className="panel-header-row">
-              <div>
-                <h3>User Management & Account Provisioning</h3>
-                <p className="panel-subtitle">
-                  Create, edit, or toggle access for scholar, supervisor, and RAC member accounts.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary-sm"
-                onClick={fetchUsers}
-                disabled={usersLoading}
-              >
-                {usersLoading ? "Refreshing..." : "Refresh List"}
-              </button>
-            </div>
-
-            {adminFeedback && (
-              <div className={`feedback-banner ${adminFeedback.type}`}>
-                {adminFeedback.text}
-              </div>
-            )}
-
-            <form className="create-user-form" onSubmit={handleCreateUser}>
-              <div className="form-field">
-                <label htmlFor="new-user-name">Full Name</label>
-                <input
-                  id="new-user-name"
-                  type="text"
-                  placeholder="e.g. Ayesha Siddiqui"
-                  value={newUserForm.name}
-                  onChange={(e) =>
-                    setNewUserForm((prev) => ({ ...prev, name: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="new-user-email">University Email</label>
-                <input
-                  id="new-user-email"
-                  type="email"
-                  placeholder="ayesha@university.edu"
-                  value={newUserForm.email}
-                  onChange={(e) =>
-                    setNewUserForm((prev) => ({ ...prev, email: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="new-user-password">Temporary Password</label>
-                <input
-                  id="new-user-password"
-                  type="password"
-                  placeholder="Min 6 characters"
-                  value={newUserForm.password}
-                  onChange={(e) =>
-                    setNewUserForm((prev) => ({
-                      ...prev,
-                      password: e.target.value,
-                    }))
-                  }
-                  required
-                />
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="new-user-role">Role</label>
-                <select
-                  id="new-user-role"
-                  value={newUserForm.role}
-                  onChange={(e) =>
-                    setNewUserForm((prev) => ({ ...prev, role: e.target.value }))
-                  }
-                >
-                  <option value="scholar">Scholar</option>
-                  <option value="supervisor">Supervisor</option>
-                  <option value="rac_member">RAC Member</option>
-                  <option value="admin">Admin / RAC</option>
-                </select>
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="new-user-dept">Department</label>
-                <input
-                  id="new-user-dept"
-                  type="text"
-                  placeholder="Computer Science"
-                  value={newUserForm.department}
-                  onChange={(e) =>
-                    setNewUserForm((prev) => ({
-                      ...prev,
-                      department: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-
-              <div className="form-field form-submit-col">
-                <button
-                  type="submit"
-                  className="btn-primary-sm"
-                  disabled={creatingUser}
-                >
-                  {creatingUser ? "Creating..." : "Create User"}
-                </button>
-              </div>
-            </form>
-
-            {editingUser && (
-              <form className="edit-user-panel" onSubmit={handleUpdateUser}>
-                <div className="edit-user-header">
-                  <h4>Edit Account: {editingUser.name}</h4>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setEditingUser(null)}
-                    disabled={editSaving}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="edit-user-grid">
-                  <div className="form-field">
-                    <label htmlFor="edit-user-name">Full Name</label>
-                    <input
-                      id="edit-user-name"
-                      type="text"
-                      value={editUserForm.name}
-                      onChange={(e) =>
-                        setEditUserForm((prev) => ({
-                          ...prev,
-                          name: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-user-email">University Email</label>
-                    <input
-                      id="edit-user-email"
-                      type="email"
-                      value={editUserForm.email}
-                      onChange={(e) =>
-                        setEditUserForm((prev) => ({
-                          ...prev,
-                          email: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-user-role">Role</label>
-                    <select
-                      id="edit-user-role"
-                      value={editUserForm.role}
-                      disabled={user?.id === editingUser.id}
-                      onChange={(e) =>
-                        setEditUserForm((prev) => ({
-                          ...prev,
-                          role: e.target.value,
-                        }))
-                      }
-                    >
-                      <option value="scholar">Scholar</option>
-                      <option value="supervisor">Supervisor</option>
-                      <option value="rac_member">RAC Member</option>
-                      <option value="admin">Admin / RAC</option>
-                    </select>
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-user-dept">Department</label>
-                    <input
-                      id="edit-user-dept"
-                      type="text"
-                      value={editUserForm.department}
-                      onChange={(e) =>
-                        setEditUserForm((prev) => ({
-                          ...prev,
-                          department: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="edit-user-password">
-                      Reset Password (Optional)
-                    </label>
-                    <input
-                      id="edit-user-password"
-                      type="password"
-                      placeholder="Leave blank to keep current"
-                      value={editUserForm.password}
-                      onChange={(e) =>
-                        setEditUserForm((prev) => ({
-                          ...prev,
-                          password: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="form-actions-row">
-                  <button
-                    type="submit"
-                    className="btn-primary-sm"
-                    disabled={editSaving}
-                  >
-                    {editSaving ? "Saving Changes..." : "Save Changes"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => setEditingUser(null)}
-                    disabled={editSaving}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <div className="filter-bar">
-              <input
-                type="text"
-                className="search-input"
-                placeholder="Search by name, email, or department..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              <select
-                className="role-filter-select"
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                aria-label="Filter users by role"
-              >
-                <option value="all">All Roles</option>
-                <option value="scholar">Scholars</option>
-                <option value="supervisor">Supervisors</option>
-                <option value="rac_member">RAC Members</option>
-                <option value="admin">Admins</option>
-              </select>
-            </div>
-
-            <div className="users-table-wrap">
-              <table className="users-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Department</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {usersLoading ? (
-                    <tr>
-                      <td colSpan="6" className="table-empty-cell">
-                        Loading directory...
-                      </td>
-                    </tr>
-                  ) : users.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="table-empty-cell">
-                        No matching users found.
-                      </td>
-                    </tr>
-                  ) : (
-                    users.map((u) => {
-                      const isSelf = user?.id === u.id;
-                      return (
-                        <tr key={u.id}>
-                          <td className="user-name-cell">{u.name}</td>
-                          <td>{u.email}</td>
-                          <td>
-                            <span className="role-tag">
-                              {ROLE_LABELS[u.role] || u.role}
-                            </span>
-                          </td>
-                          <td>{u.department || "—"}</td>
-                          <td>
-                            <span
-                              className={`status-pill ${
-                                u.isActive ? "active" : "inactive"
-                              }`}
-                            >
-                              {u.isActive ? "Active" : "Inactive"}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="table-action-group">
-                              <button
-                                type="button"
-                                className="btn-edit-row"
-                                onClick={() => handleStartEditUser(u)}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                className={`btn-status-toggle ${
-                                  u.isActive ? "deactivate" : "activate"
-                                }`}
-                                disabled={isSelf || togglingUserId === u.id}
-                                onClick={() => handleToggleUserStatus(u)}
-                                title={
-                                  isSelf
-                                    ? "Cannot deactivate your own account"
-                                    : undefined
-                                }
-                              >
-                                {togglingUserId === u.id
-                                  ? "Updating..."
-                                  : u.isActive
-                                  ? "Deactivate"
-                                  : "Activate"}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <AdminUserManagement
+            user={user}
+            users={users}
+            usersLoading={usersLoading}
+            roleLabels={ROLE_LABELS}
+            adminFeedback={adminFeedback}
+            creatingUser={creatingUser}
+            newUserForm={newUserForm}
+            setNewUserForm={setNewUserForm}
+            handleCreateUser={handleCreateUser}
+            editingUser={editingUser}
+            setEditingUser={setEditingUser}
+            editSaving={editSaving}
+            editUserForm={editUserForm}
+            setEditUserForm={setEditUserForm}
+            handleStartEditUser={handleStartEditUser}
+            handleUpdateUser={handleUpdateUser}
+            togglingUserId={togglingUserId}
+            handleToggleUserStatus={handleToggleUserStatus}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            roleFilter={roleFilter}
+            setRoleFilter={setRoleFilter}
+            fetchUsers={fetchUsers}
+          />
         )}
 
-        <section className="panel-card settings-section">
-          <h3>Account Settings</h3>
-          <p className="panel-subtitle">
-            Click a button below to update your profile details or change your password.
-          </p>
-
-          <div className="settings-grid">
-            <div className="settings-box">
-              <div className="settings-box-header">
-                <div>
-                  <h4>Profile Information</h4>
-                  <p className="settings-summary-text">
-                    {user?.name || "—"} • {user?.department || "No department set"}
-                  </p>
-                </div>
-                {!isProfileFormOpen && (
-                  <button
-                    type="button"
-                    className="btn-primary-sm"
-                    onClick={handleOpenProfileForm}
-                  >
-                    Edit Profile
-                  </button>
-                )}
-              </div>
-
-              {profileFeedback && (
-                <div className={`feedback-banner ${profileFeedback.type}`}>
-                  {profileFeedback.text}
-                </div>
-              )}
-
-              {isProfileFormOpen && (
-                <form className="settings-inline-form" onSubmit={handleProfileSubmit}>
-                  <div className="form-field">
-                    <label htmlFor="profile-name">Full Name</label>
-                    <input
-                      id="profile-name"
-                      type="text"
-                      value={profileForm.name}
-                      onChange={(e) =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          name: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="profile-department">Department</label>
-                    <input
-                      id="profile-department"
-                      type="text"
-                      placeholder="e.g. Computer Science"
-                      value={profileForm.department}
-                      onChange={(e) =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          department: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="form-actions-row">
-                    <button
-                      type="submit"
-                      className="btn-primary-sm"
-                      disabled={profileSaving}
-                    >
-                      {profileSaving ? "Saving..." : "Save Profile"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary-sm"
-                      onClick={() => setIsProfileFormOpen(false)}
-                      disabled={profileSaving}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-
-            <div className="settings-box">
-              <div className="settings-box-header">
-                <div>
-                  <h4>Account Password</h4>
-                  <p className="settings-summary-text">
-                    Keep your university account secure with a strong password.
-                  </p>
-                </div>
-                {!isPasswordFormOpen && (
-                  <button
-                    type="button"
-                    className="btn-primary-sm"
-                    onClick={handleOpenPasswordForm}
-                  >
-                    Change Password
-                  </button>
-                )}
-              </div>
-
-              {passwordFeedback && (
-                <div className={`feedback-banner ${passwordFeedback.type}`}>
-                  {passwordFeedback.text}
-                </div>
-              )}
-
-              {isPasswordFormOpen && (
-                <form
-                  className="settings-inline-form"
-                  onSubmit={handlePasswordSubmit}
-                >
-                  <div className="form-field">
-                    <label htmlFor="current-password">Current Password</label>
-                    <input
-                      id="current-password"
-                      type="password"
-                      value={passwordForm.currentPassword}
-                      onChange={(e) =>
-                        setPasswordForm((prev) => ({
-                          ...prev,
-                          currentPassword: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="new-password">New Password</label>
-                    <input
-                      id="new-password"
-                      type="password"
-                      placeholder="At least 6 characters"
-                      value={passwordForm.newPassword}
-                      onChange={(e) =>
-                        setPasswordForm((prev) => ({
-                          ...prev,
-                          newPassword: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="confirm-password">Confirm New Password</label>
-                    <input
-                      id="confirm-password"
-                      type="password"
-                      placeholder="Re-enter new password"
-                      value={passwordForm.confirmPassword}
-                      onChange={(e) =>
-                        setPasswordForm((prev) => ({
-                          ...prev,
-                          confirmPassword: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-actions-row">
-                    <button
-                      type="submit"
-                      className="btn-primary-sm"
-                      disabled={passwordSaving}
-                    >
-                      {passwordSaving ? "Updating..." : "Update Password"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary-sm"
-                      onClick={() => setIsPasswordFormOpen(false)}
-                      disabled={passwordSaving}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        </section>
+        <AccountSettingsSection
+          user={user}
+          isProfileFormOpen={isProfileFormOpen}
+          setIsProfileFormOpen={setIsProfileFormOpen}
+          profileForm={profileForm}
+          setProfileForm={setProfileForm}
+          profileSaving={profileSaving}
+          profileFeedback={profileFeedback}
+          handleOpenProfileForm={handleOpenProfileForm}
+          handleProfileSubmit={handleProfileSubmit}
+          isPasswordFormOpen={isPasswordFormOpen}
+          setIsPasswordFormOpen={setIsPasswordFormOpen}
+          passwordForm={passwordForm}
+          setPasswordForm={setPasswordForm}
+          passwordSaving={passwordSaving}
+          passwordFeedback={passwordFeedback}
+          handleOpenPasswordForm={handleOpenPasswordForm}
+          handlePasswordSubmit={handlePasswordSubmit}
+        />
 
         <section className="modules-card">
           <h3>{config.badge} Workspace Modules</h3>
