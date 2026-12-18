@@ -8,5 +8,7 @@ backend/.env
 frontend/.env
 backend/.env.*
 frontend/.env.*
+# Uploaded scholar documents
+backend/uploads/
 
 !.env.example
