@@ -24,12 +24,13 @@ function AdminUserManagement({
   fetchUsers,
 }) {
   return (
-    <section className="panel-card admin-section">
+    <section className="panel-card admin-users-section">
       <div className="panel-header-row">
         <div>
-          <h3>User Management & Account Provisioning</h3>
+          <h3>User &amp; Role Management</h3>
           <p className="panel-subtitle">
-            Create, edit, or toggle access for scholar, supervisor, and RAC member accounts.
+            Create accounts for Scholars, Supervisors, and RAC Members, edit
+            profiles, or activate/deactivate access.
           </p>
         </div>
         <button
@@ -43,58 +44,48 @@ function AdminUserManagement({
       </div>
 
       {adminFeedback && (
-        <div className={`feedback-banner ${adminFeedback.type}`}>
+        <div
+          className={`inline-feedback ${
+            adminFeedback.type === "error"
+              ? "feedback-error"
+              : "feedback-success"
+          }`}
+        >
           {adminFeedback.text}
         </div>
       )}
 
       <form className="create-user-form" onSubmit={handleCreateUser}>
-        <div className="form-field">
-          <label htmlFor="new-user-name">Full Name</label>
+        <div className="form-grid-5">
           <input
-            id="new-user-name"
             type="text"
-            placeholder="e.g. Ayesha Siddiqui"
+            placeholder="Full Name"
             value={newUserForm.name}
             onChange={(e) =>
               setNewUserForm((prev) => ({ ...prev, name: e.target.value }))
             }
             required
           />
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="new-user-email">University Email</label>
           <input
-            id="new-user-email"
             type="email"
-            placeholder="ayesha@university.edu"
+            placeholder="University Email"
             value={newUserForm.email}
             onChange={(e) =>
               setNewUserForm((prev) => ({ ...prev, email: e.target.value }))
             }
             required
           />
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="new-user-password">Temporary Password</label>
           <input
-            id="new-user-password"
             type="password"
-            placeholder="Min 6 characters"
+            placeholder="Temp Password (min 6)"
+            minLength={6}
             value={newUserForm.password}
             onChange={(e) =>
               setNewUserForm((prev) => ({ ...prev, password: e.target.value }))
             }
             required
           />
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="new-user-role">Role</label>
           <select
-            id="new-user-role"
             value={newUserForm.role}
             onChange={(e) =>
               setNewUserForm((prev) => ({ ...prev, role: e.target.value }))
@@ -105,139 +96,102 @@ function AdminUserManagement({
             <option value="rac_member">RAC Member</option>
             <option value="admin">Admin / RAC</option>
           </select>
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="new-user-dept">Department</label>
           <input
-            id="new-user-dept"
             type="text"
-            placeholder="Computer Science"
+            placeholder="Department"
             value={newUserForm.department}
             onChange={(e) =>
-              setNewUserForm((prev) => ({ ...prev, department: e.target.value }))
+              setNewUserForm((prev) => ({
+                ...prev,
+                department: e.target.value,
+              }))
             }
           />
         </div>
-
-        <div className="form-field form-submit-col">
+        <div className="form-actions-row">
           <button
             type="submit"
             className="btn-primary-sm"
             disabled={creatingUser}
           >
-            {creatingUser ? "Creating..." : "Create User"}
+            {creatingUser ? "Creating Account..." : "+ Create User Account"}
           </button>
         </div>
       </form>
 
       {editingUser && (
-        <form className="edit-user-panel" onSubmit={handleUpdateUser}>
-          <div className="edit-user-header">
-            <h4>Edit Account: {editingUser.name}</h4>
+        <form className="edit-user-card" onSubmit={handleUpdateUser}>
+          <div className="panel-header-row">
+            <h4>Edit User — {editingUser.email}</h4>
             <button
               type="button"
               className="btn-secondary-sm"
               onClick={() => setEditingUser(null)}
-              disabled={editSaving}
             >
-              Close
+              Cancel
             </button>
           </div>
-
-          <div className="edit-user-grid">
-            <div className="form-field">
-              <label htmlFor="edit-user-name">Full Name</label>
-              <input
-                id="edit-user-name"
-                type="text"
-                value={editUserForm.name}
-                onChange={(e) =>
-                  setEditUserForm((prev) => ({ ...prev, name: e.target.value }))
-                }
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="edit-user-email">University Email</label>
-              <input
-                id="edit-user-email"
-                type="email"
-                value={editUserForm.email}
-                onChange={(e) =>
-                  setEditUserForm((prev) => ({ ...prev, email: e.target.value }))
-                }
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="edit-user-role">Role</label>
-              <select
-                id="edit-user-role"
-                value={editUserForm.role}
-                disabled={user?.id === editingUser.id}
-                onChange={(e) =>
-                  setEditUserForm((prev) => ({ ...prev, role: e.target.value }))
-                }
-              >
-                <option value="scholar">Scholar</option>
-                <option value="supervisor">Supervisor</option>
-                <option value="rac_member">RAC Member</option>
-                <option value="admin">Admin / RAC</option>
-              </select>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="edit-user-dept">Department</label>
-              <input
-                id="edit-user-dept"
-                type="text"
-                value={editUserForm.department}
-                onChange={(e) =>
-                  setEditUserForm((prev) => ({
-                    ...prev,
-                    department: e.target.value,
-                  }))
-                }
-              />
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="edit-user-password">
-                Reset Password (Optional)
-              </label>
-              <input
-                id="edit-user-password"
-                type="password"
-                placeholder="Leave blank to keep current"
-                value={editUserForm.password}
-                onChange={(e) =>
-                  setEditUserForm((prev) => ({
-                    ...prev,
-                    password: e.target.value,
-                  }))
-                }
-              />
-            </div>
+          <div className="form-grid-5">
+            <input
+              type="text"
+              placeholder="Full Name"
+              value={editUserForm.name}
+              onChange={(e) =>
+                setEditUserForm((prev) => ({ ...prev, name: e.target.value }))
+              }
+              required
+            />
+            <input
+              type="email"
+              placeholder="University Email"
+              value={editUserForm.email}
+              onChange={(e) =>
+                setEditUserForm((prev) => ({ ...prev, email: e.target.value }))
+              }
+              required
+            />
+            <select
+              value={editUserForm.role}
+              onChange={(e) =>
+                setEditUserForm((prev) => ({ ...prev, role: e.target.value }))
+              }
+            >
+              <option value="scholar">Scholar</option>
+              <option value="supervisor">Supervisor</option>
+              <option value="rac_member">RAC Member</option>
+              <option value="admin">Admin / RAC</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Department"
+              value={editUserForm.department}
+              onChange={(e) =>
+                setEditUserForm((prev) => ({
+                  ...prev,
+                  department: e.target.value,
+                }))
+              }
+            />
+            <input
+              type="password"
+              placeholder="New Password (optional)"
+              minLength={6}
+              value={editUserForm.password}
+              onChange={(e) =>
+                setEditUserForm((prev) => ({
+                  ...prev,
+                  password: e.target.value,
+                }))
+              }
+            />
           </div>
-
           <div className="form-actions-row">
             <button
               type="submit"
               className="btn-primary-sm"
               disabled={editSaving}
             >
-              {editSaving ? "Saving Changes..." : "Save Changes"}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary-sm"
-              onClick={() => setEditingUser(null)}
-              disabled={editSaving}
-            >
-              Cancel
+              {editSaving ? "Saving Changes..." : "Save User Changes"}
             </button>
           </div>
         </form>
@@ -255,13 +209,12 @@ function AdminUserManagement({
           className="role-filter-select"
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          aria-label="Filter users by role"
         >
           <option value="all">All Roles</option>
-          <option value="scholar">Scholars</option>
-          <option value="supervisor">Supervisors</option>
-          <option value="rac_member">RAC Members</option>
-          <option value="admin">Admins</option>
+          <option value="admin">Admin / RAC</option>
+          <option value="supervisor">Supervisor</option>
+          <option value="rac_member">RAC Member</option>
+          <option value="scholar">Scholar</option>
         </select>
       </div>
 
@@ -274,69 +227,74 @@ function AdminUserManagement({
               <th>Role</th>
               <th>Department</th>
               <th>Status</th>
-              <th>Action</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {usersLoading ? (
               <tr>
                 <td colSpan="6" className="table-empty-cell">
-                  Loading directory...
+                  Loading users...
                 </td>
               </tr>
             ) : users.length === 0 ? (
               <tr>
                 <td colSpan="6" className="table-empty-cell">
-                  No matching users found.
+                  No matching user accounts found.
                 </td>
               </tr>
             ) : (
-              users.map((u) => {
-                const isSelf = user?.id === u.id;
+              users.map((item) => {
+                const isSelf = user?.id === item.id;
                 return (
-                  <tr key={u.id}>
-                    <td className="user-name-cell">{u.name}</td>
-                    <td>{u.email}</td>
+                  <tr key={item.id}>
+                    <td className="user-name-cell">{item.name}</td>
+                    <td>{item.email}</td>
                     <td>
                       <span className="role-tag">
-                        {roleLabels[u.role] || u.role}
+                        {roleLabels[item.role] || item.role}
                       </span>
                     </td>
-                    <td>{u.department || "—"}</td>
+                    <td>{item.department || "—"}</td>
                     <td>
                       <span
                         className={`status-pill ${
-                          u.isActive ? "active" : "inactive"
+                          item.isActive ? "status-active" : "status-inactive"
                         }`}
                       >
-                        {u.isActive ? "Active" : "Inactive"}
+                        {item.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
                     <td>
-                      <div className="table-action-group">
+                      <div className="action-btn-group">
                         <button
                           type="button"
                           className="btn-edit-row"
-                          onClick={() => handleStartEditUser(u)}
+                          onClick={() => handleStartEditUser(item)}
                         >
                           Edit
                         </button>
                         <button
                           type="button"
-                          className={`btn-status-toggle ${
-                            u.isActive ? "deactivate" : "activate"
-                          }`}
-                          disabled={isSelf || togglingUserId === u.id}
-                          onClick={() => handleToggleUserStatus(u)}
-                          title={
-                            isSelf
-                              ? "Cannot deactivate your own account"
-                              : undefined
+                          className={
+                            item.isActive
+                              ? "btn-deactivate"
+                              : "btn-activate"
                           }
+                          disabled={isSelf || togglingUserId === item.id}
+                          onClick={() => {
+                            if (item.isActive) {
+                              const ok = window.confirm(
+                                `Deactivate account for ${item.name} (${item.email})? They won't be able to log in until reactivated.`
+                              );
+                              if (!ok) return;
+                            }
+                            handleToggleUserStatus(item);
+                          }}
                         >
-                          {togglingUserId === u.id
+                          {togglingUserId === item.id
                             ? "Updating..."
-                            : u.isActive
+                            : item.isActive
                             ? "Deactivate"
                             : "Activate"}
                         </button>
