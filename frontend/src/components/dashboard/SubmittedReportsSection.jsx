@@ -1,3 +1,13 @@
+import { useMemo, useState } from "react";
+
+const REPORT_STATUS_OPTIONS = [
+  { value: "all", label: "All Statuses" },
+  { value: "submitted", label: "Submitted" },
+  { value: "supervisor_approved", label: "Supervisor Approved" },
+  { value: "rac_approved", label: "RAC Approved" },
+  { value: "resubmission_requested", label: "Resubmission Requested" },
+];
+
 function SubmittedReportsSection({
   role,
   apiBaseUrl,
@@ -26,46 +36,75 @@ function SubmittedReportsSection({
   reportSemesterFilter,
   setReportSemesterFilter,
 }) {
-  const normalizedSearch = reportSearchQuery.trim().toLowerCase();
-  const filteredReports = reports.filter((rep) => {
-    if (reportStatusFilter !== "all" && rep.status !== reportStatusFilter) {
-      return false;
-    }
-    if (
-      reportSemesterFilter !== "all" &&
-      String(rep.semester) !== reportSemesterFilter
-    ) {
-      return false;
-    }
-    if (!normalizedSearch) return true;
+  const [localSearchQuery, setLocalSearchQuery] = useState("");
+  const [localStatusFilter, setLocalStatusFilter] = useState("all");
+  const [localSemesterFilter, setLocalSemesterFilter] = useState("all");
 
-    const haystack = [
-      rep.scholar?.name,
-      rep.scholar?.email,
-      rep.scholarProfile?.enrollmentNo,
-      rep.scholarProfile?.researchTitle,
-      rep.academicSession,
-      rep.workDoneSummary,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
+  const searchQuery =
+    typeof reportSearchQuery === "string" ? reportSearchQuery : localSearchQuery;
+  const setSearchQuery = setReportSearchQuery || setLocalSearchQuery;
 
-    return haystack.includes(normalizedSearch);
-  });
+  const statusFilter =
+    typeof reportStatusFilter === "string"
+      ? reportStatusFilter
+      : localStatusFilter;
+  const setStatusFilter = setReportStatusFilter || setLocalStatusFilter;
 
-  const hasActiveFilters =
-    Boolean(reportSearchQuery.trim()) ||
-    reportStatusFilter !== "all" ||
-    reportSemesterFilter !== "all";
+  const semesterFilter =
+    typeof reportSemesterFilter === "string"
+      ? reportSemesterFilter
+      : localSemesterFilter;
+  const setSemesterFilter = setReportSemesterFilter || setLocalSemesterFilter;
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilter !== "all" || semesterFilter !== "all"
+  );
+
+  const filteredReports = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return reports.filter((rep) => {
+      if (statusFilter !== "all" && rep.status !== statusFilter) {
+        return false;
+      }
+      if (semesterFilter !== "all" && String(rep.semester) !== semesterFilter) {
+        return false;
+      }
+      if (!query) return true;
+
+      const haystack = [
+        rep.scholar?.name,
+        rep.scholar?.email,
+        rep.scholarProfile?.enrollmentNo,
+        rep.scholarProfile?.researchTitle,
+        rep.academicSession,
+        rep.workDoneSummary,
+        rep.status,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(query);
+    });
+  }, [reports, searchQuery, statusFilter, semesterFilter]);
+
+  const handleClearFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    setSemesterFilter("all");
+  };
 
   return (
     <section className="panel-card submitted-reports-section">
       <div className="panel-header-row">
         <div>
-          <h3>Submitted Semester Progress Reports & Evaluation</h3>
+          <h3>Submitted Semester Progress Reports &amp; Evaluation</h3>
           <p className="panel-subtitle">
-            Inspect semester submissions, download scholar documents, export official RAC PDFs, and record supervisor or RAC evaluation remarks.
+            {role === "admin"
+              ? "Monitor all submitted scholar reports, inspect attachments, export official RAC PDFs, or reset evaluations."
+              : role === "supervisor"
+              ? "Review progress reports from your assigned scholars, record remarks, or request resubmission."
+              : "Evaluate reports for scholars in your RAC committees and record committee recommendations."}
           </p>
         </div>
         <button
@@ -74,12 +113,18 @@ function SubmittedReportsSection({
           onClick={fetchReports}
           disabled={reportsLoading}
         >
-          {reportsLoading ? "Refreshing..." : "Refresh Reports"}
+          {reportsLoading ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
       {reviewFeedback && (
-        <div className={`feedback-banner ${reviewFeedback.type}`}>
+        <div
+          className={`inline-feedback ${
+            reviewFeedback.type === "error"
+              ? "feedback-error"
+              : "feedback-success"
+          }`}
+        >
           {reviewFeedback.text}
         </div>
       )}
@@ -89,25 +134,25 @@ function SubmittedReportsSection({
           type="text"
           className="search-input"
           placeholder="Search by scholar name, enrollment no, research title, or summary..."
-          value={reportSearchQuery}
-          onChange={(e) => setReportSearchQuery(e.target.value)}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
         />
         <select
           className="role-filter-select"
-          value={reportStatusFilter}
-          onChange={(e) => setReportStatusFilter(e.target.value)}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
           aria-label="Filter reports by status"
         >
-          <option value="all">All Statuses</option>
-          <option value="submitted">Submitted</option>
-          <option value="supervisor_approved">Supervisor Approved</option>
-          <option value="rac_approved">RAC Approved</option>
-          <option value="resubmission_requested">Resubmission Requested</option>
+          {REPORT_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
         </select>
         <select
           className="role-filter-select"
-          value={reportSemesterFilter}
-          onChange={(e) => setReportSemesterFilter(e.target.value)}
+          value={semesterFilter}
+          onChange={(e) => setSemesterFilter(e.target.value)}
           aria-label="Filter reports by semester"
         >
           <option value="all">All Semesters</option>
@@ -121,40 +166,64 @@ function SubmittedReportsSection({
           <button
             type="button"
             className="btn-secondary-sm"
-            onClick={() => {
-              setReportSearchQuery("");
-              setReportStatusFilter("all");
-              setReportSemesterFilter("all");
-            }}
+            onClick={handleClearFilters}
           >
             Clear Filters
           </button>
         )}
       </div>
 
+      <p className="panel-subtitle" style={{ marginBottom: "12px" }}>
+        Showing <strong>{filteredReports.length}</strong> of{" "}
+        <strong>{reports.length}</strong> report
+        {reports.length === 1 ? "" : "s"}
+        {hasActiveFilters ? " (filtered)" : ""}
+      </p>
+
       {reviewingReport && (
-        <form className="edit-user-panel" onSubmit={handleSubmitReview}>
-          <div className="edit-user-header">
-            <h4>
-              Evaluate Report: {reviewingReport.scholar?.name} (
-              {reviewingReport.scholarProfile?.enrollmentNo}) — Semester{" "}
-              {reviewingReport.semester}
-            </h4>
+        <form className="review-drawer-card" onSubmit={handleSubmitReview}>
+          <div className="panel-header-row">
+            <div>
+              <h4>
+                Evaluate Report — {reviewingReport.scholar?.name} (Semester{" "}
+                {reviewingReport.semester})
+              </h4>
+              <p className="panel-subtitle">
+                Enrollment: {reviewingReport.scholarProfile?.enrollmentNo || "—"}{" "}
+                • Session: {reviewingReport.academicSession || "—"}
+              </p>
+            </div>
             <button
               type="button"
               className="btn-secondary-sm"
               onClick={() => setReviewingReport(null)}
-              disabled={reviewSaving}
             >
               Close
             </button>
           </div>
 
-          <div className="edit-user-grid">
+          <div className="report-detail-summary">
+            <strong>Work Done Summary:</strong>
+            <p>{reviewingReport.workDoneSummary}</p>
+            {reviewingReport.publicationsAndConferences && (
+              <>
+                <strong>Publications &amp; Conferences:</strong>
+                <p>{reviewingReport.publicationsAndConferences}</p>
+              </>
+            )}
+            {reviewingReport.nextSemesterPlan && (
+              <>
+                <strong>Next Semester Plan:</strong>
+                <p>{reviewingReport.nextSemesterPlan}</p>
+              </>
+            )}
+          </div>
+
+          <div className="form-grid-2">
             <div className="form-field">
-              <label htmlFor="review-decision">Evaluation Decision</label>
+              <label htmlFor="reviewDecision">Evaluation Decision</label>
               <select
-                id="review-decision"
+                id="reviewDecision"
                 value={reviewForm.decision}
                 onChange={(e) =>
                   setReviewForm((prev) => ({
@@ -166,7 +235,7 @@ function SubmittedReportsSection({
                 {role === "supervisor" ? (
                   <>
                     <option value="supervisor_approved">
-                      Approve for RAC (Supervisor Approved)
+                      Approve &amp; Forward to RAC
                     </option>
                     <option value="resubmission_requested">
                       Request Resubmission
@@ -174,9 +243,8 @@ function SubmittedReportsSection({
                   </>
                 ) : (
                   <>
-                    <option value="rac_approved">RAC Approved</option>
-                    <option value="supervisor_approved">
-                      Supervisor Approved
+                    <option value="rac_approved">
+                      RAC Approved (Satisfactory)
                     </option>
                     <option value="resubmission_requested">
                       Request Resubmission
@@ -187,40 +255,33 @@ function SubmittedReportsSection({
             </div>
 
             <div className="form-field">
-              <label htmlFor="review-grade">Grade / Rating (Optional)</label>
+              <label htmlFor="reviewGrade">Grade / Rating (Optional)</label>
               <input
-                id="review-grade"
+                id="reviewGrade"
                 type="text"
-                placeholder="e.g. A / Satisfactory / 9.0"
+                placeholder="e.g., Satisfactory, A, O"
                 value={reviewForm.grade}
                 onChange={(e) =>
-                  setReviewForm((prev) => ({
-                    ...prev,
-                    grade: e.target.value,
-                  }))
+                  setReviewForm((prev) => ({ ...prev, grade: e.target.value }))
                 }
               />
             </div>
+          </div>
 
-            <div className="form-field enroll-span-full">
-              <label htmlFor="review-remarks">
-                Evaluation Remarks / Recommendations *
-              </label>
-              <textarea
-                id="review-remarks"
-                rows="3"
-                className="report-textarea"
-                placeholder="Write constructive feedback, milestones achieved, or revision instructions for the scholar..."
-                value={reviewForm.remarks}
-                onChange={(e) =>
-                  setReviewForm((prev) => ({
-                    ...prev,
-                    remarks: e.target.value,
-                  }))
-                }
-                required
-              />
-            </div>
+          <div className="form-field">
+            <label htmlFor="reviewRemarks">
+              Evaluation Remarks &amp; Recommendations
+            </label>
+            <textarea
+              id="reviewRemarks"
+              rows="3"
+              placeholder="Write constructive feedback, corrections required, or RAC committee notes..."
+              value={reviewForm.remarks}
+              onChange={(e) =>
+                setReviewForm((prev) => ({ ...prev, remarks: e.target.value }))
+              }
+              required
+            />
           </div>
 
           <div className="form-actions-row">
@@ -235,7 +296,6 @@ function SubmittedReportsSection({
               type="button"
               className="btn-secondary-sm"
               onClick={() => setReviewingReport(null)}
-              disabled={reviewSaving}
             >
               Cancel
             </button>
@@ -244,13 +304,19 @@ function SubmittedReportsSection({
       )}
 
       {selectedReport && (
-        <div className="edit-user-panel">
-          <div className="edit-user-header">
-            <h4>
-              {selectedReport.scholar?.name} (
-              {selectedReport.scholarProfile?.enrollmentNo}) — Semester{" "}
-              {selectedReport.semester}
-            </h4>
+        <div className="review-drawer-card">
+          <div className="panel-header-row">
+            <div>
+              <h4>
+                Report Details — {selectedReport.scholar?.name} (Semester{" "}
+                {selectedReport.semester})
+              </h4>
+              <p className="panel-subtitle">
+                Status:{" "}
+                {reportStatusLabels[selectedReport.status] ||
+                  selectedReport.status}
+              </p>
+            </div>
             <button
               type="button"
               className="btn-secondary-sm"
@@ -260,49 +326,47 @@ function SubmittedReportsSection({
             </button>
           </div>
 
-          <div className="scholar-overview-grid">
-            <div className="overview-item overview-span-full">
-              <span className="overview-label">Work Done Summary</span>
-              <span className="overview-value">
-                {selectedReport.workDoneSummary}
-              </span>
-            </div>
-            <div className="overview-item">
-              <span className="overview-label">Publications & Conferences</span>
-              <span className="overview-sub">
-                {selectedReport.publicationsAndConferences || "None listed"}
-              </span>
-            </div>
-            <div className="overview-item">
-              <span className="overview-label">Next Semester Plan</span>
-              <span className="overview-sub">
-                {selectedReport.nextSemesterPlan || "None listed"}
-              </span>
-            </div>
-            <div className="overview-item">
-              <span className="overview-label">Supervisor Remarks</span>
-              <span className="overview-sub">
-                {selectedReport.supervisorRemarks
-                  ? `${selectedReport.supervisorRemarks}${
-                      selectedReport.supervisorGrade
-                        ? ` (Grade: ${selectedReport.supervisorGrade})`
-                        : ""
-                    }`
-                  : "Pending review"}
-              </span>
-            </div>
-            <div className="overview-item">
-              <span className="overview-label">RAC Remarks</span>
-              <span className="overview-sub">
-                {selectedReport.racRemarks
-                  ? `${selectedReport.racRemarks}${
-                      selectedReport.racGrade
-                        ? ` (Grade: ${selectedReport.racGrade})`
-                        : ""
-                    }`
-                  : "Pending RAC review"}
-              </span>
-            </div>
+          <div className="report-detail-summary">
+            <strong>Research Title:</strong>
+            <p>{selectedReport.scholarProfile?.researchTitle || "—"}</p>
+            <strong>Work Done Summary:</strong>
+            <p>{selectedReport.workDoneSummary}</p>
+            <strong>Publications &amp; Conferences:</strong>
+            <p>{selectedReport.publicationsAndConferences || "—"}</p>
+            <strong>Next Semester Plan:</strong>
+            <p>{selectedReport.nextSemesterPlan || "—"}</p>
+            <strong>Supervisor Remarks:</strong>
+            <p>
+              {selectedReport.supervisorRemarks || "Pending supervisor review"}
+              {selectedReport.supervisorGrade
+                ? ` (Grade: ${selectedReport.supervisorGrade})`
+                : ""}
+            </p>
+            <strong>RAC Remarks:</strong>
+            <p>
+              {selectedReport.racRemarks || "Pending RAC evaluation"}
+              {selectedReport.racGrade
+                ? ` (Grade: ${selectedReport.racGrade})`
+                : ""}
+            </p>
+            {selectedReport.attachments?.length > 0 && (
+              <>
+                <strong>Uploaded Documents:</strong>
+                <div className="attachment-list">
+                  {selectedReport.attachments.map((file) => (
+                    <a
+                      key={file.storedName}
+                      href={`${apiBaseUrl}/uploads/${file.storedName}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="attachment-chip"
+                    >
+                      {file.originalName}
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -313,10 +377,10 @@ function SubmittedReportsSection({
             <tr>
               <th>Scholar</th>
               <th>Semester</th>
-              <th>Summary</th>
-              <th>Attachments</th>
+              <th>Summary &amp; Docs</th>
               <th>Status</th>
-              <th>Action</th>
+              <th>Evaluations</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -342,82 +406,96 @@ function SubmittedReportsSection({
                       {rep.scholar?.name || "—"}
                     </div>
                     <div className="cell-subtext">
-                      {rep.scholarProfile?.enrollmentNo}
+                      {rep.scholarProfile?.enrollmentNo || rep.scholar?.email}
                     </div>
                   </td>
                   <td>
-                    <span className="role-tag">Sem {rep.semester}</span>
-                    {rep.academicSession && (
-                      <div className="cell-subtext">{rep.academicSession}</div>
-                    )}
-                  </td>
-                  <td className="summary-preview-cell">
-                    {rep.workDoneSummary}
+                    <div className="role-tag">Sem {rep.semester}</div>
+                    <div className="cell-subtext">
+                      {rep.academicSession || "—"}
+                    </div>
                   </td>
                   <td>
-                    {rep.attachments?.length > 0 ? (
-                      <div className="doc-links-col">
-                        {rep.attachments.map((att, idx) => (
+                    <div className="report-summary-preview">
+                      {rep.workDoneSummary}
+                    </div>
+                    {rep.attachments?.length > 0 && (
+                      <div className="attachment-list">
+                        {rep.attachments.map((file) => (
                           <a
-                            key={`${att.fileName}-${idx}`}
-                            href={`${apiBaseUrl}${att.fileUrl}`}
+                            key={file.storedName}
+                            href={`${apiBaseUrl}/uploads/${file.storedName}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="doc-download-link"
+                            className="attachment-chip"
                           >
-                            {att.originalName}
+                            {file.originalName}
                           </a>
                         ))}
                       </div>
-                    ) : (
-                      "—"
                     )}
                   </td>
                   <td>
-                    <span className="role-tag">
+                    <span className={`report-status-pill status-${rep.status}`}>
                       {reportStatusLabels[rep.status] || rep.status}
                     </span>
-                    {(rep.supervisorGrade || rep.racGrade) && (
-                      <div className="cell-subtext">
-                        {rep.racGrade
-                          ? `RAC Grade: ${rep.racGrade}`
-                          : `Sup Grade: ${rep.supervisorGrade}`}
-                      </div>
-                    )}
                   </td>
                   <td>
-                    <div className="table-action-group">
+                    <div className="cell-subtext">
+                      <strong>Sup:</strong>{" "}
+                      {rep.supervisorGrade ||
+                        (rep.supervisorRemarks ? "Reviewed" : "Pending")}
+                    </div>
+                    <div className="cell-subtext">
+                      <strong>RAC:</strong>{" "}
+                      {rep.racGrade || (rep.racRemarks ? "Reviewed" : "Pending")}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="action-btn-group">
                       <button
                         type="button"
-                        className="btn-edit-row"
-                        onClick={() => handleStartReviewReport(rep)}
-                      >
-                        Evaluate
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-edit-row"
-                        disabled={downloadingPdfId === rep.id}
-                        onClick={() => handleDownloadPdf(rep)}
-                      >
-                        {downloadingPdfId === rep.id ? "PDF..." : "PDF"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-edit-row"
+                        className="btn-secondary-sm"
                         onClick={() => {
                           setReviewingReport(null);
                           setSelectedReport(rep);
                         }}
                       >
-                        Details
+                        View
                       </button>
+                      <button
+                        type="button"
+                        className="btn-secondary-sm"
+                        disabled={downloadingPdfId === rep.id}
+                        onClick={() => handleDownloadPdf(rep)}
+                      >
+                        {downloadingPdfId === rep.id ? "PDF..." : "PDF"}
+                      </button>
+                      {(role === "supervisor" || role === "rac_member") &&
+                        rep.status !== "draft" && (
+                          <button
+                            type="button"
+                            className="btn-primary-sm"
+                            onClick={() => handleStartReviewReport(rep)}
+                          >
+                            Evaluate
+                          </button>
+                        )}
                       {role === "admin" && rep.status !== "submitted" && (
                         <button
                           type="button"
                           className="btn-edit-row"
                           disabled={resettingReportId === rep.id}
-                          onClick={() => handleResetEvaluation(rep)}
+                          onClick={() => {
+                            const ok = window.confirm(
+                              `Reset evaluation for ${
+                                rep.scholar?.name || "this scholar"
+                              } (Semester ${
+                                rep.semester
+                              })? This will clear existing remarks and grades.`
+                            );
+                            if (ok) handleResetEvaluation(rep);
+                          }}
                         >
                           {resettingReportId === rep.id
                             ? "Resetting..."
