@@ -8,6 +8,17 @@ const REPORT_STATUS_OPTIONS = [
   { value: "resubmission_requested", label: "Resubmission Requested" },
 ];
 
+const formatDisplayDate = (value) => {
+  if (!value) return "-";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "-";
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 function SubmittedReportsSection({
   role,
   apiBaseUrl,
@@ -78,6 +89,8 @@ function SubmittedReportsSection({
         rep.scholarProfile?.researchTitle,
         rep.academicSession,
         rep.workDoneSummary,
+        rep.committeeSummary,
+        rep.meetingMinutes,
         rep.status,
       ]
         .filter(Boolean)
@@ -92,6 +105,16 @@ function SubmittedReportsSection({
     setSearchQuery("");
     setStatusFilter("all");
     setSemesterFilter("all");
+  };
+
+  const canRecordMinutes = role === "rac_member" || role === "admin";
+  const safeReviewForm = reviewForm || {
+    decision: role === "supervisor" ? "supervisor_approved" : "rac_approved",
+    grade: "",
+    remarks: "",
+    meetingDate: "",
+    committeeSummary: "",
+    meetingMinutes: "",
   };
 
   return (
@@ -185,12 +208,12 @@ function SubmittedReportsSection({
           <div className="panel-header-row">
             <div>
               <h4>
-                Evaluate Report — {reviewingReport.scholar?.name} (Semester{" "}
+                Evaluate Report - {reviewingReport.scholar?.name} (Semester{" "}
                 {reviewingReport.semester})
               </h4>
               <p className="panel-subtitle">
-                Enrollment: {reviewingReport.scholarProfile?.enrollmentNo || "—"}{" "}
-                • Session: {reviewingReport.academicSession || "—"}
+                Enrollment: {reviewingReport.scholarProfile?.enrollmentNo || "-"}{" "}
+                - Session: {reviewingReport.academicSession || "-"}
               </p>
             </div>
             <button
@@ -224,7 +247,7 @@ function SubmittedReportsSection({
               <label htmlFor="reviewDecision">Evaluation Decision</label>
               <select
                 id="reviewDecision"
-                value={reviewForm.decision}
+                value={safeReviewForm.decision}
                 onChange={(e) =>
                   setReviewForm((prev) => ({
                     ...prev,
@@ -260,13 +283,70 @@ function SubmittedReportsSection({
                 id="reviewGrade"
                 type="text"
                 placeholder="e.g., Satisfactory, A, O"
-                value={reviewForm.grade}
+                value={safeReviewForm.grade || ""}
                 onChange={(e) =>
                   setReviewForm((prev) => ({ ...prev, grade: e.target.value }))
                 }
               />
             </div>
           </div>
+
+          {canRecordMinutes && (
+            <>
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <label htmlFor="reviewMeetingDate">RAC Meeting Date</label>
+                  <input
+                    id="reviewMeetingDate"
+                    type="date"
+                    value={safeReviewForm.meetingDate || ""}
+                    onChange={(e) =>
+                      setReviewForm((prev) => ({
+                        ...prev,
+                        meetingDate: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="reviewCommitteeSummary">
+                    Committee Summary
+                  </label>
+                  <input
+                    id="reviewCommitteeSummary"
+                    type="text"
+                    placeholder="e.g., Progress satisfactory; proceed to thesis chapter 3"
+                    value={safeReviewForm.committeeSummary || ""}
+                    onChange={(e) =>
+                      setReviewForm((prev) => ({
+                        ...prev,
+                        committeeSummary: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="reviewMeetingMinutes">
+                  RAC Meeting Minutes
+                </label>
+                <textarea
+                  id="reviewMeetingMinutes"
+                  rows="3"
+                  placeholder="Record key discussion points, attendance notes, and action items from the RAC meeting..."
+                  value={safeReviewForm.meetingMinutes || ""}
+                  onChange={(e) =>
+                    setReviewForm((prev) => ({
+                      ...prev,
+                      meetingMinutes: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </>
+          )}
 
           <div className="form-field">
             <label htmlFor="reviewRemarks">
@@ -276,7 +356,7 @@ function SubmittedReportsSection({
               id="reviewRemarks"
               rows="3"
               placeholder="Write constructive feedback, corrections required, or RAC committee notes..."
-              value={reviewForm.remarks}
+              value={safeReviewForm.remarks || ""}
               onChange={(e) =>
                 setReviewForm((prev) => ({ ...prev, remarks: e.target.value }))
               }
@@ -308,7 +388,7 @@ function SubmittedReportsSection({
           <div className="panel-header-row">
             <div>
               <h4>
-                Report Details — {selectedReport.scholar?.name} (Semester{" "}
+                Report Details - {selectedReport.scholar?.name} (Semester{" "}
                 {selectedReport.semester})
               </h4>
               <p className="panel-subtitle">
@@ -328,13 +408,13 @@ function SubmittedReportsSection({
 
           <div className="report-detail-summary">
             <strong>Research Title:</strong>
-            <p>{selectedReport.scholarProfile?.researchTitle || "—"}</p>
+            <p>{selectedReport.scholarProfile?.researchTitle || "-"}</p>
             <strong>Work Done Summary:</strong>
             <p>{selectedReport.workDoneSummary}</p>
             <strong>Publications &amp; Conferences:</strong>
-            <p>{selectedReport.publicationsAndConferences || "—"}</p>
+            <p>{selectedReport.publicationsAndConferences || "-"}</p>
             <strong>Next Semester Plan:</strong>
-            <p>{selectedReport.nextSemesterPlan || "—"}</p>
+            <p>{selectedReport.nextSemesterPlan || "-"}</p>
             <strong>Supervisor Remarks:</strong>
             <p>
               {selectedReport.supervisorRemarks || "Pending supervisor review"}
@@ -349,14 +429,23 @@ function SubmittedReportsSection({
                 ? ` (Grade: ${selectedReport.racGrade})`
                 : ""}
             </p>
+            <strong>RAC Meeting Date:</strong>
+            <p>{formatDisplayDate(selectedReport.meetingDate)}</p>
+            <strong>Committee Summary:</strong>
+            <p>{selectedReport.committeeSummary || "Not recorded"}</p>
+            <strong>Meeting Minutes:</strong>
+            <p>{selectedReport.meetingMinutes || "Not recorded"}</p>
             {selectedReport.attachments?.length > 0 && (
               <>
                 <strong>Uploaded Documents:</strong>
                 <div className="attachment-list">
                   {selectedReport.attachments.map((file) => (
                     <a
-                      key={file.storedName}
-                      href={`${apiBaseUrl}/uploads/${file.storedName}`}
+                      key={file.fileName || file.storedName || file.originalName}
+                      href={`${apiBaseUrl}${
+                        file.fileUrl ||
+                        `/uploads/reports/${file.fileName || file.storedName}`
+                      }`}
                       target="_blank"
                       rel="noreferrer"
                       className="attachment-chip"
@@ -403,7 +492,7 @@ function SubmittedReportsSection({
                 <tr key={rep.id}>
                   <td>
                     <div className="user-name-cell">
-                      {rep.scholar?.name || "—"}
+                      {rep.scholar?.name || "-"}
                     </div>
                     <div className="cell-subtext">
                       {rep.scholarProfile?.enrollmentNo || rep.scholar?.email}
@@ -412,7 +501,7 @@ function SubmittedReportsSection({
                   <td>
                     <div className="role-tag">Sem {rep.semester}</div>
                     <div className="cell-subtext">
-                      {rep.academicSession || "—"}
+                      {rep.academicSession || "-"}
                     </div>
                   </td>
                   <td>
@@ -423,8 +512,17 @@ function SubmittedReportsSection({
                       <div className="attachment-list">
                         {rep.attachments.map((file) => (
                           <a
-                            key={file.storedName}
-                            href={`${apiBaseUrl}/uploads/${file.storedName}`}
+                            key={
+                              file.fileName ||
+                              file.storedName ||
+                              file.originalName
+                            }
+                            href={`${apiBaseUrl}${
+                              file.fileUrl ||
+                              `/uploads/reports/${
+                                file.fileName || file.storedName
+                              }`
+                            }`}
                             target="_blank"
                             rel="noreferrer"
                             className="attachment-chip"
@@ -449,6 +547,12 @@ function SubmittedReportsSection({
                     <div className="cell-subtext">
                       <strong>RAC:</strong>{" "}
                       {rep.racGrade || (rep.racRemarks ? "Reviewed" : "Pending")}
+                    </div>
+                    <div className="cell-subtext">
+                      <strong>Minutes:</strong>{" "}
+                      {rep.meetingMinutes || rep.committeeSummary
+                        ? formatDisplayDate(rep.meetingDate)
+                        : "Pending"}
                     </div>
                   </td>
                   <td>
@@ -492,7 +596,7 @@ function SubmittedReportsSection({
                                 rep.scholar?.name || "this scholar"
                               } (Semester ${
                                 rep.semester
-                              })? This will clear existing remarks and grades.`
+                              })? This will clear existing remarks, grades, and meeting minutes.`
                             );
                             if (ok) handleResetEvaluation(rep);
                           }}

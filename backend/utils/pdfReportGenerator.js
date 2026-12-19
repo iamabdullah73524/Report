@@ -16,9 +16,9 @@ const ROLE_LABELS = {
 };
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "-";
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "-";
   return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -29,11 +29,11 @@ const formatDate = (value) => {
 const streamRacProgressReportPdf = (res, report) => {
   const doc = new PDFDocument({
     size: "A4",
-    margins: { top: 48, bottom: 48, left: 48, right: 48 },
+    margins: { top: 38, bottom: 38, left: 44, right: 44 },
   });
 
   const safeEnrollment = String(
-    report.scholarProfile?.enrollmentNo || "Report"
+    report.scholarProfile?.enrollmentNo || "Report",
   ).replace(/[^a-zA-Z0-9_-]/g, "_");
   const fileName = `RAC_Report_${safeEnrollment}_Sem${report.semester}.pdf`;
 
@@ -46,98 +46,99 @@ const streamRacProgressReportPdf = (res, report) => {
     doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const leftX = doc.page.margins.left;
 
-  const ensureSpace = (neededHeight = 60) => {
+  const ensureSpace = (neededHeight = 36) => {
     if (doc.y + neededHeight > doc.page.height - doc.page.margins.bottom) {
       doc.addPage();
     }
   };
 
   const drawSectionHeading = (title) => {
-    ensureSpace(34);
-    doc.moveDown(0.6);
+    ensureSpace(26);
+    doc.moveDown(0.5);
     doc
       .font("Helvetica-Bold")
-      .fontSize(11.5)
+      .fontSize(10.2)
       .fillColor("#1e3a8a")
       .text(title.toUpperCase(), leftX, doc.y);
 
-    const lineY = doc.y + 3;
+    const lineY = doc.y + 2.5;
     doc
       .moveTo(leftX, lineY)
       .lineTo(leftX + pageWidth, lineY)
-      .lineWidth(1)
+      .lineWidth(0.85)
       .strokeColor("#cbd5e1")
       .stroke();
 
-    doc.moveDown(0.5);
+    doc.moveDown(0.38);
     doc.fillColor("#0f172a");
   };
 
-  const drawFieldRow = (label, value) => {
-    ensureSpace(24);
+  const drawFieldRow = (label, value, fallback = "-") => {
+    ensureSpace(18);
     doc
       .font("Helvetica-Bold")
-      .fontSize(9.5)
+      .fontSize(8.9)
       .fillColor("#475569")
       .text(`${label}: `, leftX, doc.y, { continued: true });
     doc
       .font("Helvetica")
-      .fontSize(10)
+      .fontSize(9.2)
       .fillColor("#0f172a")
-      .text(value && String(value).trim() ? String(value).trim() : "—");
-    doc.moveDown(0.2);
+      .text(value && String(value).trim() ? String(value).trim() : fallback, {
+        lineGap: 1.5,
+      });
+    doc.moveDown(0.14);
   };
 
   // Header Banner
-  doc.rect(leftX, doc.y, pageWidth, 68).fillColor("#1e3a8a").fill();
+  const bannerY = doc.y;
+  doc.rect(leftX, bannerY, pageWidth, 56).fillColor("#1e3a8a").fill();
 
-  const bannerTop = doc.y + 12;
   doc
     .font("Helvetica-Bold")
-    .fontSize(15)
+    .fontSize(13.2)
     .fillColor("#ffffff")
     .text(
       "RESEARCH ADVISORY COMMITTEE (RAC) PROGRESS REPORT",
-      leftX + 14,
-      bannerTop,
+      leftX + 12,
+      bannerY + 10,
       {
-        width: pageWidth - 28,
+        width: pageWidth - 24,
         align: "center",
-      }
+      },
     );
 
   doc
     .font("Helvetica")
-    .fontSize(10)
+    .fontSize(9)
     .fillColor("#dbeafe")
     .text(
       "Official PhD Doctoral Semester Evaluation & Research Record",
-      leftX + 14,
-      bannerTop + 22,
+      leftX + 12,
+      bannerY + 31,
       {
-        width: pageWidth - 28,
+        width: pageWidth - 24,
         align: "center",
-      }
+      },
     );
 
-  doc.y = bannerTop + 68;
-  doc.moveDown(0.4);
+  doc.y = bannerY + 64;
 
-  // Scholar & Semester Metadata
+  // 1. Scholar & Semester Metadata
   drawSectionHeading("1. Scholar & Semester Details");
 
-  const scholarName = report.scholar?.name || "—";
-  const scholarEmail = report.scholar?.email || "—";
+  const scholarName = report.scholar?.name || "-";
+  const scholarEmail = report.scholar?.email || "-";
   const department =
-    report.scholarProfile?.department || report.scholar?.department || "—";
-  const enrollmentNo = report.scholarProfile?.enrollmentNo || "—";
-  const researchTitle = report.scholarProfile?.researchTitle || "—";
-  const supervisorName = report.scholarProfile?.supervisor?.name || "—";
+    report.scholarProfile?.department || report.scholar?.department || "-";
+  const enrollmentNo = report.scholarProfile?.enrollmentNo || "-";
+  const researchTitle = report.scholarProfile?.researchTitle || "-";
+  const supervisorName = report.scholarProfile?.supervisor?.name || "-";
   const racNames =
     Array.isArray(report.scholarProfile?.racMembers) &&
     report.scholarProfile.racMembers.length > 0
       ? report.scholarProfile.racMembers.map((m) => m.name).join(", ")
-      : "—";
+      : "-";
 
   drawFieldRow("Scholar Name", scholarName);
   drawFieldRow("Scholar Email", scholarEmail);
@@ -148,39 +149,39 @@ const streamRacProgressReportPdf = (res, report) => {
     "Semester & Session",
     `Semester ${report.semester}${
       report.academicSession ? ` (${report.academicSession})` : ""
-    }`
+    }`,
   );
   drawFieldRow("Report Status", STATUS_LABELS[report.status] || report.status);
   drawFieldRow("Submitted Date", formatDate(report.submittedAt));
   drawFieldRow("Research Supervisor", supervisorName);
   drawFieldRow("RAC Committee Members", racNames);
 
-  // Research Progress Summary
+  // 2. Research Progress Summary
   drawSectionHeading("2. Research Progress & Work Done Summary");
-  ensureSpace(40);
+  ensureSpace(28);
   doc
     .font("Helvetica")
-    .fontSize(10)
+    .fontSize(9.2)
     .fillColor("#0f172a")
-    .text(report.workDoneSummary || "—", leftX, doc.y, {
+    .text(report.workDoneSummary || "-", leftX, doc.y, {
       width: pageWidth,
       align: "left",
-      lineGap: 3,
+      lineGap: 2.2,
     });
-  doc.moveDown(0.4);
+  doc.moveDown(0.2);
 
-  // Publications & Next Semester Plan
+  // 3. Publications & Next Semester Plan
   drawSectionHeading("3. Publications / Conferences & Next Semester Plan");
   drawFieldRow(
     "Publications / Conferences / Workshops",
-    report.publicationsAndConferences || "None listed"
+    report.publicationsAndConferences || "None listed",
   );
   drawFieldRow(
     "Plan for Next Semester",
-    report.nextSemesterPlan || "None listed"
+    report.nextSemesterPlan || "None listed",
   );
 
-  // Evaluation Summary
+  // 4. Evaluation Summary
   drawSectionHeading("4. Supervisor & RAC Committee Evaluation");
   drawFieldRow(
     "Supervisor Remarks & Grade",
@@ -188,7 +189,7 @@ const streamRacProgressReportPdf = (res, report) => {
       ? `${report.supervisorRemarks}${
           report.supervisorGrade ? ` [Grade: ${report.supervisorGrade}]` : ""
         } (Reviewed: ${formatDate(report.supervisorReviewedAt)})`
-      : "Pending supervisor review"
+      : "Pending supervisor review",
   );
   drawFieldRow(
     "RAC Committee Remarks & Grade",
@@ -196,23 +197,23 @@ const streamRacProgressReportPdf = (res, report) => {
       ? `${report.racRemarks}${
           report.racGrade ? ` [Grade: ${report.racGrade}]` : ""
         } (Reviewed: ${formatDate(report.racReviewedAt)})`
-      : "Pending RAC review"
+      : "Pending RAC review",
   );
 
   if (
     Array.isArray(report.evaluationHistory) &&
     report.evaluationHistory.length > 0
   ) {
-    doc.moveDown(0.3);
+    doc.moveDown(0.22);
     doc
       .font("Helvetica-Bold")
-      .fontSize(10)
+      .fontSize(9.1)
       .fillColor("#1e293b")
       .text("Evaluation Log:", leftX, doc.y);
-    doc.moveDown(0.25);
+    doc.moveDown(0.14);
 
     report.evaluationHistory.forEach((entry, idx) => {
-      ensureSpace(34);
+      ensureSpace(22);
       const reviewerLabel = `${entry.reviewer?.name || "Reviewer"} (${
         ROLE_LABELS[entry.reviewerRole] || entry.reviewerRole
       })`;
@@ -220,33 +221,34 @@ const streamRacProgressReportPdf = (res, report) => {
       const gradePart = entry.grade ? ` | Grade: ${entry.grade}` : "";
       doc
         .font("Helvetica-Bold")
-        .fontSize(9.5)
+        .fontSize(8.7)
         .fillColor("#0f172a")
         .text(
-          `${idx + 1}. ${reviewerLabel} — ${decisionLabel}${gradePart} (${formatDate(
-            entry.reviewedAt
+          `${idx + 1}. ${reviewerLabel} - ${decisionLabel}${gradePart} (${formatDate(
+            entry.reviewedAt,
           )})`,
-          leftX + 8,
+          leftX + 7,
           doc.y,
-          { width: pageWidth - 8 }
+          { width: pageWidth - 7 },
         );
       if (entry.remarks) {
         doc
           .font("Helvetica")
-          .fontSize(9.5)
+          .fontSize(8.7)
           .fillColor("#334155")
-          .text(`Remarks: ${entry.remarks}`, leftX + 18, doc.y, {
-            width: pageWidth - 18,
+          .text(`Remarks: ${entry.remarks}`, leftX + 16, doc.y, {
+            width: pageWidth - 16,
+            lineGap: 1.2,
           });
       }
-      doc.moveDown(0.3);
+      doc.moveDown(0.18);
     });
   }
 
-  // Official Sign-off Block
+  // 5. Official Sign-off Block
   drawSectionHeading("5. Official Signatures & Verification");
-  ensureSpace(75);
-  doc.moveDown(1.4);
+  ensureSpace(58);
+  doc.moveDown(2.0);
 
   const sigY = doc.y;
   const colWidth = pageWidth / 3 - 10;
@@ -260,14 +262,14 @@ const streamRacProgressReportPdf = (res, report) => {
       .stroke();
     doc
       .font("Helvetica-Bold")
-      .fontSize(9.5)
+      .fontSize(8.9)
       .fillColor("#0f172a")
-      .text(titleText, x, sigY + 6, { width: colWidth, align: "center" });
+      .text(titleText, x, sigY + 5, { width: colWidth, align: "center" });
     doc
       .font("Helvetica")
-      .fontSize(8.5)
+      .fontSize(8.1)
       .fillColor("#64748b")
-      .text(subtitleText, x, sigY + 19, { width: colWidth, align: "center" });
+      .text(subtitleText, x, sigY + 17, { width: colWidth, align: "center" });
   };
 
   drawSigLine(leftX, "PhD Scholar", scholarName);
@@ -275,7 +277,7 @@ const streamRacProgressReportPdf = (res, report) => {
   drawSigLine(
     leftX + (colWidth + 15) * 2,
     "RAC Chairperson / Admin",
-    "RAC Committee"
+    "RAC Committee",
   );
 
   doc.end();
