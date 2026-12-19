@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AccountSettingsSection from "../components/dashboard/AccountSettingsSection";
 import AdminUserManagement from "../components/dashboard/AdminUserManagement";
+import DashboardAnalyticsSection from "../components/dashboard/DashboardAnalyticsSection";
 import ScholarMappingSection from "../components/dashboard/ScholarMappingSection";
 import ScholarReportsSection from "../components/dashboard/ScholarReportsSection";
 import SubmittedReportsSection from "../components/dashboard/SubmittedReportsSection";
@@ -1325,6 +1326,8 @@ function DashboardPage({ role }) {
             </div>
           ))}
         </section>
+
+        <DashboardAnalyticsSection reports={reports} role={role} />
 
         {role === "scholar" && (
           <section className="panel-card scholar-profile-section">
