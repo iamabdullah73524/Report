@@ -16,9 +16,9 @@ const ROLE_LABELS = {
 };
 
 const formatDate = (value) => {
-  if (!value) return "—";
+  if (!value) return "-";
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "-";
   return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -73,7 +73,7 @@ const streamRacProgressReportPdf = (res, report) => {
     doc.fillColor("#0f172a");
   };
 
-  const drawFieldRow = (label, value) => {
+  const drawFieldRow = (label, value, fallback = "-") => {
     ensureSpace(24);
     doc
       .font("Helvetica-Bold")
@@ -84,7 +84,7 @@ const streamRacProgressReportPdf = (res, report) => {
       .font("Helvetica")
       .fontSize(10)
       .fillColor("#0f172a")
-      .text(value && String(value).trim() ? String(value).trim() : "—");
+      .text(value && String(value).trim() ? String(value).trim() : fallback);
     doc.moveDown(0.2);
   };
 
@@ -123,21 +123,21 @@ const streamRacProgressReportPdf = (res, report) => {
   doc.y = bannerTop + 68;
   doc.moveDown(0.4);
 
-  // Scholar & Semester Metadata
+  // 1. Scholar & Semester Metadata
   drawSectionHeading("1. Scholar & Semester Details");
 
-  const scholarName = report.scholar?.name || "—";
-  const scholarEmail = report.scholar?.email || "—";
+  const scholarName = report.scholar?.name || "-";
+  const scholarEmail = report.scholar?.email || "-";
   const department =
-    report.scholarProfile?.department || report.scholar?.department || "—";
-  const enrollmentNo = report.scholarProfile?.enrollmentNo || "—";
-  const researchTitle = report.scholarProfile?.researchTitle || "—";
-  const supervisorName = report.scholarProfile?.supervisor?.name || "—";
+    report.scholarProfile?.department || report.scholar?.department || "-";
+  const enrollmentNo = report.scholarProfile?.enrollmentNo || "-";
+  const researchTitle = report.scholarProfile?.researchTitle || "-";
+  const supervisorName = report.scholarProfile?.supervisor?.name || "-";
   const racNames =
     Array.isArray(report.scholarProfile?.racMembers) &&
     report.scholarProfile.racMembers.length > 0
       ? report.scholarProfile.racMembers.map((m) => m.name).join(", ")
-      : "—";
+      : "-";
 
   drawFieldRow("Scholar Name", scholarName);
   drawFieldRow("Scholar Email", scholarEmail);
@@ -155,21 +155,21 @@ const streamRacProgressReportPdf = (res, report) => {
   drawFieldRow("Research Supervisor", supervisorName);
   drawFieldRow("RAC Committee Members", racNames);
 
-  // Research Progress Summary
+  // 2. Research Progress Summary
   drawSectionHeading("2. Research Progress & Work Done Summary");
   ensureSpace(40);
   doc
     .font("Helvetica")
     .fontSize(10)
     .fillColor("#0f172a")
-    .text(report.workDoneSummary || "—", leftX, doc.y, {
+    .text(report.workDoneSummary || "-", leftX, doc.y, {
       width: pageWidth,
       align: "left",
       lineGap: 3,
     });
   doc.moveDown(0.4);
 
-  // Publications & Next Semester Plan
+  // 3. Publications & Next Semester Plan
   drawSectionHeading("3. Publications / Conferences & Next Semester Plan");
   drawFieldRow(
     "Publications / Conferences / Workshops",
@@ -180,7 +180,7 @@ const streamRacProgressReportPdf = (res, report) => {
     report.nextSemesterPlan || "None listed"
   );
 
-  // Evaluation Summary
+  // 4. Evaluation Summary
   drawSectionHeading("4. Supervisor & RAC Committee Evaluation");
   drawFieldRow(
     "Supervisor Remarks & Grade",
@@ -212,7 +212,7 @@ const streamRacProgressReportPdf = (res, report) => {
     doc.moveDown(0.25);
 
     report.evaluationHistory.forEach((entry, idx) => {
-      ensureSpace(34);
+      ensureSpace(42);
       const reviewerLabel = `${entry.reviewer?.name || "Reviewer"} (${
         ROLE_LABELS[entry.reviewerRole] || entry.reviewerRole
       })`;
@@ -223,7 +223,7 @@ const streamRacProgressReportPdf = (res, report) => {
         .fontSize(9.5)
         .fillColor("#0f172a")
         .text(
-          `${idx + 1}. ${reviewerLabel} — ${decisionLabel}${gradePart} (${formatDate(
+          `${idx + 1}. ${reviewerLabel} - ${decisionLabel}${gradePart} (${formatDate(
             entry.reviewedAt
           )})`,
           leftX + 8,
@@ -239,12 +239,61 @@ const streamRacProgressReportPdf = (res, report) => {
             width: pageWidth - 18,
           });
       }
-      doc.moveDown(0.3);
+      if (entry.committeeSummary) {
+        doc
+          .font("Helvetica")
+          .fontSize(9)
+          .fillColor("#475569")
+          .text(
+            `Committee Summary: ${entry.committeeSummary}`,
+            leftX + 18,
+            doc.y,
+            { width: pageWidth - 18 }
+          );
+      }
+      if (entry.meetingMinutes) {
+        doc
+          .font("Helvetica")
+          .fontSize(9)
+          .fillColor("#475569")
+          .text(`Meeting Minutes: ${entry.meetingMinutes}`, leftX + 18, doc.y, {
+            width: pageWidth - 18,
+          });
+      }
+      doc.moveDown(0.35);
     });
   }
 
-  // Official Sign-off Block
-  drawSectionHeading("5. Official Signatures & Verification");
+  // 5. RAC Meeting Minutes & Committee Summary
+  drawSectionHeading("5. RAC Meeting Minutes & Committee Summary");
+  drawFieldRow(
+    "RAC Meeting Date",
+    report.meetingDate ? formatDate(report.meetingDate) : "Not recorded"
+  );
+  drawFieldRow(
+    "Committee Summary",
+    report.committeeSummary || "Not recorded"
+  );
+  ensureSpace(45);
+  doc
+    .font("Helvetica-Bold")
+    .fontSize(9.5)
+    .fillColor("#475569")
+    .text("Meeting Minutes:", leftX, doc.y);
+  doc.moveDown(0.2);
+  doc
+    .font("Helvetica")
+    .fontSize(10)
+    .fillColor("#0f172a")
+    .text(report.meetingMinutes || "Not recorded", leftX, doc.y, {
+      width: pageWidth,
+      align: "left",
+      lineGap: 3,
+    });
+  doc.moveDown(0.4);
+
+  // 6. Official Sign-off Block
+  drawSectionHeading("6. Official Signatures & Verification");
   ensureSpace(75);
   doc.moveDown(1.4);
 

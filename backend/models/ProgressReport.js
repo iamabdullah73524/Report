@@ -38,6 +38,20 @@ const evaluationLogSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    meetingDate: {
+      type: Date,
+      default: null,
+    },
+    committeeSummary: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    meetingMinutes: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     reviewedAt: {
       type: Date,
       default: Date.now,
@@ -127,6 +141,20 @@ const progressReportSchema = new mongoose.Schema(
     racReviewedAt: {
       type: Date,
       default: null,
+    },
+    meetingDate: {
+      type: Date,
+      default: null,
+    },
+    committeeSummary: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    meetingMinutes: {
+      type: String,
+      trim: true,
+      default: "",
     },
     evaluationHistory: [evaluationLogSchema],
   },

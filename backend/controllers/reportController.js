@@ -22,6 +22,12 @@ const REPORT_POPULATE = [
   },
 ];
 
+const parseOptionalDate = (value) => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 const formatReport = (doc) => ({
   id: doc._id,
   semester: doc.semester,
@@ -38,6 +44,9 @@ const formatReport = (doc) => ({
   racRemarks: doc.racRemarks || "",
   racGrade: doc.racGrade || "",
   racReviewedAt: doc.racReviewedAt || null,
+  meetingDate: doc.meetingDate || null,
+  committeeSummary: doc.committeeSummary || "",
+  meetingMinutes: doc.meetingMinutes || "",
   evaluationHistory: Array.isArray(doc.evaluationHistory)
     ? doc.evaluationHistory.map((entry) => ({
         reviewer: entry.reviewer
@@ -53,6 +62,9 @@ const formatReport = (doc) => ({
         decision: entry.decision,
         grade: entry.grade || "",
         remarks: entry.remarks || "",
+        meetingDate: entry.meetingDate || null,
+        committeeSummary: entry.committeeSummary || "",
+        meetingMinutes: entry.meetingMinutes || "",
         reviewedAt: entry.reviewedAt,
       }))
     : [],
@@ -274,7 +286,14 @@ const getReportsByRole = async (req, res) => {
 const reviewProgressReport = async (req, res) => {
   try {
     const { id } = req.params;
-    const { decision, grade, remarks } = req.body;
+    const {
+      decision,
+      grade,
+      remarks,
+      meetingDate,
+      committeeSummary,
+      meetingMinutes,
+    } = req.body;
 
     const report = await ProgressReport.findById(id).populate(
       "scholarProfile",
@@ -296,6 +315,11 @@ const reviewProgressReport = async (req, res) => {
 
     const cleanRemarks = typeof remarks === "string" ? remarks.trim() : "";
     const cleanGrade = typeof grade === "string" ? grade.trim() : "";
+    const cleanSummary =
+      typeof committeeSummary === "string" ? committeeSummary.trim() : "";
+    const cleanMinutes =
+      typeof meetingMinutes === "string" ? meetingMinutes.trim() : "";
+    const parsedMeetingDate = parseOptionalDate(meetingDate);
 
     if (!cleanRemarks) {
       return res.status(400).json({
@@ -363,6 +387,18 @@ const reviewProgressReport = async (req, res) => {
         report.racGrade = cleanGrade;
       }
       report.racReviewedAt = new Date();
+
+      if (parsedMeetingDate) {
+        report.meetingDate = parsedMeetingDate;
+      } else if (decision === "rac_approved" && !report.meetingDate) {
+        report.meetingDate = new Date();
+      }
+      if (committeeSummary !== undefined) {
+        report.committeeSummary = cleanSummary;
+      }
+      if (meetingMinutes !== undefined) {
+        report.meetingMinutes = cleanMinutes;
+      }
     } else {
       return res.status(403).json({
         success: false,
@@ -370,12 +406,25 @@ const reviewProgressReport = async (req, res) => {
       });
     }
 
+    const effectiveMeetingDate =
+      parsedMeetingDate ||
+      (userRole === "rac_member" || userRole === "admin"
+        ? report.meetingDate
+        : null);
+    const effectiveSummary =
+      committeeSummary !== undefined ? cleanSummary : report.committeeSummary || "";
+    const effectiveMinutes =
+      meetingMinutes !== undefined ? cleanMinutes : report.meetingMinutes || "";
+
     const newEntry = {
       reviewer: req.user._id,
       reviewerRole: userRole,
       decision,
       grade: cleanGrade,
       remarks: cleanRemarks,
+      meetingDate: effectiveMeetingDate,
+      committeeSummary: effectiveSummary,
+      meetingMinutes: effectiveMinutes,
       reviewedAt: new Date(),
     };
 
@@ -435,6 +484,9 @@ const resetReportEvaluation = async (req, res) => {
     report.racRemarks = "";
     report.racGrade = "";
     report.racReviewedAt = null;
+    report.meetingDate = null;
+    report.committeeSummary = "";
+    report.meetingMinutes = "";
     report.evaluationHistory = [];
 
     await report.save();

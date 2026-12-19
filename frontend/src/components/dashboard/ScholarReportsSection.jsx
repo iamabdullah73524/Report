@@ -1,3 +1,14 @@
+const formatDisplayDate = (value) => {
+  if (!value) return "Not recorded";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "Not recorded";
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 function ScholarReportsSection({
   apiBaseUrl,
   myScholarProfile,
@@ -24,7 +35,7 @@ function ScholarReportsSection({
     <section className="panel-card scholar-report-section">
       <div className="panel-header-row">
         <div>
-          <h3>Semester Progress Report & Document Upload</h3>
+          <h3>Semester Progress Report &amp; Document Upload</h3>
           <p className="panel-subtitle">
             Submit your semester research progress summary and attach supporting PDFs, manuscripts, or certificates (max 5 files, 10 MB each).
           </p>
@@ -96,7 +107,7 @@ function ScholarReportsSection({
 
             <div className="form-field enroll-span-full">
               <label htmlFor="report-work-done">
-                Research Progress & Work Done Summary *
+                Research Progress &amp; Work Done Summary *
               </label>
               <textarea
                 id="report-work-done"
@@ -200,7 +211,7 @@ function ScholarReportsSection({
         <div className="edit-user-panel">
           <div className="edit-user-header">
             <h4>
-              Evaluation Feedback — Semester {selectedReport.semester} (
+              Evaluation Feedback - Semester {selectedReport.semester} (
               {reportStatusLabels[selectedReport.status] ||
                 selectedReport.status}
               )
@@ -240,6 +251,23 @@ function ScholarReportsSection({
               </span>
             </div>
 
+            <div className="overview-item overview-span-full">
+              <span className="overview-label">
+                RAC Meeting Minutes &amp; Summary
+              </span>
+              <span className="overview-value">
+                Meeting Date: {formatDisplayDate(selectedReport.meetingDate)}
+              </span>
+              <span className="overview-sub">
+                <strong>Summary:</strong>{" "}
+                {selectedReport.committeeSummary || "Not recorded"}
+              </span>
+              <span className="overview-sub">
+                <strong>Minutes:</strong>{" "}
+                {selectedReport.meetingMinutes || "Not recorded"}
+              </span>
+            </div>
+
             {selectedReport.evaluationHistory?.length > 0 && (
               <div className="overview-item overview-span-full">
                 <span className="overview-label">Evaluation Timeline</span>
@@ -253,11 +281,21 @@ function ScholarReportsSection({
                         </strong>
                         <span className="role-tag">
                           {reportStatusLabels[item.decision] || item.decision}
-                          {item.grade ? ` • Grade: ${item.grade}` : ""}
+                          {item.grade ? ` - Grade: ${item.grade}` : ""}
                         </span>
                       </div>
                       {item.remarks && (
                         <p className="overview-sub">{item.remarks}</p>
+                      )}
+                      {item.committeeSummary && (
+                        <p className="overview-sub">
+                          <strong>Summary:</strong> {item.committeeSummary}
+                        </p>
+                      )}
+                      {item.meetingMinutes && (
+                        <p className="overview-sub">
+                          <strong>Minutes:</strong> {item.meetingMinutes}
+                        </p>
                       )}
                     </div>
                   ))}
@@ -297,7 +335,7 @@ function ScholarReportsSection({
               reports.map((rep) => (
                 <tr key={rep.id}>
                   <td className="user-name-cell">Semester {rep.semester}</td>
-                  <td>{rep.academicSession || "—"}</td>
+                  <td>{rep.academicSession || "-"}</td>
                   <td className="summary-preview-cell">
                     {rep.workDoneSummary}
                   </td>
@@ -317,7 +355,7 @@ function ScholarReportsSection({
                         ))}
                       </div>
                     ) : (
-                      "—"
+                      "-"
                     )}
                   </td>
                   <td>
